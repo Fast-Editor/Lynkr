@@ -44,6 +44,7 @@ const DEFAULT_OPENAI_SSE_PROVIDERS = [
   "atmorouter",
   "runcrate",
   "openscale",
+  "martllm",
   "standardcompute",
   "azure-openai",
   "openrouter",

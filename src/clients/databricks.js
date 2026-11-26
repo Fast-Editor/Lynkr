@@ -1998,6 +1998,72 @@ async function invokeOpenScale(body) {
   return response;
 }
 
+async function invokeMartLLM(body) {
+  if (!config.martllm?.apiKey) {
+    throw new Error("MartLLM API key is not configured.");
+  }
+
+  const {
+    convertAnthropicToolsToOpenRouter,
+    convertAnthropicMessagesToOpenRouter
+  } = require("./openrouter-utils");
+
+  const endpoint = config.martllm.endpoint || "https://api.martllm.com/v1/chat/completions";
+  const headers = {
+    "Authorization": `Bearer ${config.martllm.apiKey}`,
+    "Content-Type": "application/json",
+  };
+
+  const messages = convertAnthropicMessagesToOpenRouter(body.messages || []);
+  if (body.system) {
+    messages.unshift({ role: "system", content: body.system });
+  }
+
+  const martllmBody = {
+    model: body._suggestionModeModel || body._tierModel || config.martllm.model || "deepseek/deepseek-v4.1-flash",
+    messages,
+    temperature: body.temperature ?? 0.7,
+    max_tokens: body.max_tokens ?? 16384,
+    top_p: body.top_p ?? 1.0,
+    stream: body.stream ?? false,
+  };
+
+  const toolsToSend = Array.isArray(body.tools) ? body.tools : [];
+
+  if (toolsToSend.length > 0) {
+    martllmBody.tools = convertAnthropicToolsToOpenRouter(toolsToSend);
+    martllmBody.parallel_tool_calls = false;
+    martllmBody.tool_choice = forwardToolChoice(body);
+  }
+
+  logger.debug({
+    endpoint,
+    model: martllmBody.model,
+    hasTools: !!martllmBody.tools,
+    toolCount: martllmBody.tools?.length || 0,
+    temperature: martllmBody.temperature,
+    max_tokens: martllmBody.max_tokens,
+  }, "=== MARTLLM REQUEST ===");
+
+  // Chat completions are billable POSTs, so MartLLM requests are never
+  // replayed automatically (same policy as invokeAtmoRouter). A 429 is thrown
+  // so invokeModel's caller can escalate to a different provider/tier.
+  const response = await performJsonRequest(endpoint, {
+    headers,
+    body: martllmBody,
+    maxRetriesOverride: 0,
+    retryableStatusesOverride: [],
+  }, "MartLLM");
+
+  if (!response.ok && response.status === 429) {
+    const err = new Error(`MartLLM rate-limited: ${String(response.json?.error?.message || '').slice(0, 120)}`);
+    err.status = 429;
+    throw err;
+  }
+
+  return response;
+}
+
 async function invokeStandardCompute(body) {
   if (!config.standardcompute?.apiKey) {
     throw new Error("Standard Compute API key is not configured.");
@@ -4095,6 +4161,7 @@ const PROVIDER_INVOKERS = {
   atmorouter: invokeAtmoRouter,
   runcrate: invokeRuncrate,
   openscale: invokeOpenScale,
+  martllm: invokeMartLLM,
   standardcompute: invokeStandardCompute,
   llamacpp: invokeLlamaCpp,
   lmstudio: invokeLMStudio,
@@ -5035,6 +5102,7 @@ module.exports = {
   invokeAtmoRouter,
   invokeRuncrate,
   invokeOpenScale,
+  invokeMartLLM,
   invokeStandardCompute,
   invokeOrcaRouter,
   invokeCursor,

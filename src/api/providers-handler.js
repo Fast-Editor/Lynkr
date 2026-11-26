@@ -173,6 +173,19 @@ async function getConfiguredProviders() {
     });
   }
 
+  // Check MartLLM (OpenAI-compatible Chat Completions)
+  if (config.martllm?.apiKey) {
+    providers.push({
+      name: "martllm",
+      type: "martllm",
+      baseUrl: config.martllm.endpoint || "https://api.martllm.com/v1/chat/completions",
+      enabled: true,
+      models: [
+        { id: config.martllm.model || "deepseek/deepseek-v4.1-flash", name: "Configured Model" },
+      ]
+    });
+  }
+
   // Check Standard Compute (OpenAI-compatible Chat Completions)
   if (config.standardcompute?.apiKey) {
     providers.push({
