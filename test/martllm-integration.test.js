@@ -16,7 +16,7 @@ function clearModules() {
   }
 }
 
-describe("UberLLM integration", () => {
+describe("MartLLM integration", () => {
   let originalEnv;
   let originalFetch;
 
@@ -24,10 +24,10 @@ describe("UberLLM integration", () => {
     originalEnv = { ...process.env };
     originalFetch = global.fetch;
 
-    process.env.MODEL_PROVIDER = "uberllm";
-    process.env.UBERLLM_API_KEY = "uberllm-test-key";
-    process.env.UBERLLM_MODEL = "";
-    process.env.UBERLLM_ENDPOINT = "";
+    process.env.MODEL_PROVIDER = "martllm";
+    process.env.MARTLLM_API_KEY = "martllm-test-key";
+    process.env.MARTLLM_MODEL = "";
+    process.env.MARTLLM_ENDPOINT = "";
     process.env.FALLBACK_ENABLED = "false";
     process.env.TIER_SIMPLE = "";
     process.env.TIER_MEDIUM = "";
@@ -43,40 +43,40 @@ describe("UberLLM integration", () => {
     clearModules();
   });
 
-  it("accepts uberllm and applies safe defaults", () => {
+  it("accepts martllm and applies safe defaults", () => {
     const config = require("../src/config");
 
-    assert.equal(config.modelProvider.type, "uberllm");
-    assert.equal(config.uberllm.model, "deepseek/deepseek-v4.1-flash");
-    assert.equal(config.uberllm.endpoint, "https://api.uberllm.dev/v1/chat/completions");
+    assert.equal(config.modelProvider.type, "martllm");
+    assert.equal(config.martllm.model, "deepseek/deepseek-v4.1-flash");
+    assert.equal(config.martllm.endpoint, "https://api.martllm.com/v1/chat/completions");
   });
 
-  it("requires UBERLLM_API_KEY for primary routing", () => {
-    process.env.UBERLLM_API_KEY = "";
+  it("requires MARTLLM_API_KEY for primary routing", () => {
+    process.env.MARTLLM_API_KEY = "";
     clearModules();
 
     assert.throws(
       () => require("../src/config"),
-      /Set UBERLLM_API_KEY before starting the proxy/,
+      /Set MARTLLM_API_KEY before starting the proxy/,
     );
   });
 
   it("honors custom model and endpoint", () => {
-    process.env.UBERLLM_MODEL = "z-ai/glm-5.3-flash";
-    process.env.UBERLLM_ENDPOINT = "https://ci.example/v1/chat/completions";
+    process.env.MARTLLM_MODEL = "z-ai/glm-5.3-flash";
+    process.env.MARTLLM_ENDPOINT = "https://ci.example/v1/chat/completions";
     clearModules();
 
     const config = require("../src/config");
-    assert.equal(config.uberllm.model, "z-ai/glm-5.3-flash");
-    assert.equal(config.uberllm.endpoint, "https://ci.example/v1/chat/completions");
+    assert.equal(config.martllm.model, "z-ai/glm-5.3-flash");
+    assert.equal(config.martllm.endpoint, "https://ci.example/v1/chat/completions");
   });
 
-  it("converts Anthropic messages and tools to one UberLLM request", async () => {
+  it("converts Anthropic messages and tools to one MartLLM request", async () => {
     const calls = [];
     global.fetch = async (url, options) => {
       calls.push({ url, options });
       return new Response(JSON.stringify({
-        id: "chatcmpl-uberllm-test",
+        id: "chatcmpl-martllm-test",
         choices: [{ message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
         usage: { prompt_tokens: 4, completion_tokens: 1, total_tokens: 5 },
       }), {
@@ -85,8 +85,8 @@ describe("UberLLM integration", () => {
       });
     };
 
-    const { invokeUberLLM } = require("../src/clients/databricks");
-    const result = await invokeUberLLM({
+    const { invokeMartLLM } = require("../src/clients/databricks");
+    const result = await invokeMartLLM({
       system: "Be concise.",
       messages: [{ role: "user", content: "Say ok" }],
       tools: [{
@@ -104,8 +104,8 @@ describe("UberLLM integration", () => {
 
     assert.equal(result.ok, true);
     assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, "https://api.uberllm.dev/v1/chat/completions");
-    assert.equal(calls[0].options.headers.Authorization, "Bearer uberllm-test-key");
+    assert.equal(calls[0].url, "https://api.martllm.com/v1/chat/completions");
+    assert.equal(calls[0].options.headers.Authorization, "Bearer martllm-test-key");
 
     const request = JSON.parse(calls[0].options.body);
     assert.equal(request.model, "deepseek/deepseek-v4.1-flash");
@@ -127,8 +127,8 @@ describe("UberLLM integration", () => {
       });
     };
 
-    const { invokeUberLLM } = require("../src/clients/databricks");
-    const result = await invokeUberLLM({
+    const { invokeMartLLM } = require("../src/clients/databricks");
+    const result = await invokeMartLLM({
       messages: [{ role: "user", content: "hello" }],
       tools: [{ name: "noop", description: "No-op", input_schema: { type: "object" } }],
       stream: false,
@@ -143,13 +143,13 @@ describe("UberLLM integration", () => {
     const decision = await routing.determineProviderSmart({
       messages: [{ role: "user", content: "hello" }],
     });
-    assert.equal(decision.provider, "uberllm");
+    assert.equal(decision.provider, "martllm");
     assert.equal(decision.method, "static");
 
     const { supportsReasoningContent } = require("../src/clients/provider-capabilities");
-    assert.equal(supportsReasoningContent("uberllm"), true);
+    assert.equal(supportsReasoningContent("martllm"), true);
 
     const { shouldTransform } = require("../src/orchestrator/sse-transformer");
-    assert.equal(shouldTransform(true, "uberllm"), true);
+    assert.equal(shouldTransform(true, "martllm"), true);
   });
 });

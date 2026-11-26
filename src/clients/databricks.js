@@ -1998,9 +1998,9 @@ async function invokeOpenScale(body) {
   return response;
 }
 
-async function invokeUberLLM(body) {
-  if (!config.uberllm?.apiKey) {
-    throw new Error("UberLLM API key is not configured.");
+async function invokeMartLLM(body) {
+  if (!config.martllm?.apiKey) {
+    throw new Error("MartLLM API key is not configured.");
   }
 
   const {
@@ -2008,9 +2008,9 @@ async function invokeUberLLM(body) {
     convertAnthropicMessagesToOpenRouter
   } = require("./openrouter-utils");
 
-  const endpoint = config.uberllm.endpoint || "https://api.uberllm.dev/v1/chat/completions";
+  const endpoint = config.martllm.endpoint || "https://api.martllm.com/v1/chat/completions";
   const headers = {
-    "Authorization": `Bearer ${config.uberllm.apiKey}`,
+    "Authorization": `Bearer ${config.martllm.apiKey}`,
     "Content-Type": "application/json",
   };
 
@@ -2019,8 +2019,8 @@ async function invokeUberLLM(body) {
     messages.unshift({ role: "system", content: body.system });
   }
 
-  const uberllmBody = {
-    model: body._suggestionModeModel || body._tierModel || config.uberllm.model || "deepseek/deepseek-v4.1-flash",
+  const martllmBody = {
+    model: body._suggestionModeModel || body._tierModel || config.martllm.model || "deepseek/deepseek-v4.1-flash",
     messages,
     temperature: body.temperature ?? 0.7,
     max_tokens: body.max_tokens ?? 16384,
@@ -2031,32 +2031,32 @@ async function invokeUberLLM(body) {
   const toolsToSend = Array.isArray(body.tools) ? body.tools : [];
 
   if (toolsToSend.length > 0) {
-    uberllmBody.tools = convertAnthropicToolsToOpenRouter(toolsToSend);
-    uberllmBody.parallel_tool_calls = false;
-    uberllmBody.tool_choice = forwardToolChoice(body);
+    martllmBody.tools = convertAnthropicToolsToOpenRouter(toolsToSend);
+    martllmBody.parallel_tool_calls = false;
+    martllmBody.tool_choice = forwardToolChoice(body);
   }
 
   logger.debug({
     endpoint,
-    model: uberllmBody.model,
-    hasTools: !!uberllmBody.tools,
-    toolCount: uberllmBody.tools?.length || 0,
-    temperature: uberllmBody.temperature,
-    max_tokens: uberllmBody.max_tokens,
-  }, "=== UBERLLM REQUEST ===");
+    model: martllmBody.model,
+    hasTools: !!martllmBody.tools,
+    toolCount: martllmBody.tools?.length || 0,
+    temperature: martllmBody.temperature,
+    max_tokens: martllmBody.max_tokens,
+  }, "=== MARTLLM REQUEST ===");
 
-  // Chat completions are billable POSTs, so UberLLM requests are never
+  // Chat completions are billable POSTs, so MartLLM requests are never
   // replayed automatically (same policy as invokeAtmoRouter). A 429 is thrown
   // so invokeModel's caller can escalate to a different provider/tier.
   const response = await performJsonRequest(endpoint, {
     headers,
-    body: uberllmBody,
+    body: martllmBody,
     maxRetriesOverride: 0,
     retryableStatusesOverride: [],
-  }, "UberLLM");
+  }, "MartLLM");
 
   if (!response.ok && response.status === 429) {
-    const err = new Error(`UberLLM rate-limited: ${String(response.json?.error?.message || '').slice(0, 120)}`);
+    const err = new Error(`MartLLM rate-limited: ${String(response.json?.error?.message || '').slice(0, 120)}`);
     err.status = 429;
     throw err;
   }
@@ -4161,7 +4161,7 @@ const PROVIDER_INVOKERS = {
   atmorouter: invokeAtmoRouter,
   runcrate: invokeRuncrate,
   openscale: invokeOpenScale,
-  uberllm: invokeUberLLM,
+  martllm: invokeMartLLM,
   standardcompute: invokeStandardCompute,
   llamacpp: invokeLlamaCpp,
   lmstudio: invokeLMStudio,
@@ -5102,7 +5102,7 @@ module.exports = {
   invokeAtmoRouter,
   invokeRuncrate,
   invokeOpenScale,
-  invokeUberLLM,
+  invokeMartLLM,
   invokeStandardCompute,
   invokeOrcaRouter,
   invokeCursor,

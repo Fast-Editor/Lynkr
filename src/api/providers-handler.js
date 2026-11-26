@@ -173,15 +173,15 @@ async function getConfiguredProviders() {
     });
   }
 
-  // Check UberLLM (OpenAI-compatible Chat Completions)
-  if (config.uberllm?.apiKey) {
+  // Check MartLLM (OpenAI-compatible Chat Completions)
+  if (config.martllm?.apiKey) {
     providers.push({
-      name: "uberllm",
-      type: "uberllm",
-      baseUrl: config.uberllm.endpoint || "https://api.uberllm.dev/v1/chat/completions",
+      name: "martllm",
+      type: "martllm",
+      baseUrl: config.martllm.endpoint || "https://api.martllm.com/v1/chat/completions",
       enabled: true,
       models: [
-        { id: config.uberllm.model || "deepseek/deepseek-v4.1-flash", name: "Configured Model" },
+        { id: config.martllm.model || "deepseek/deepseek-v4.1-flash", name: "Configured Model" },
       ]
     });
   }
