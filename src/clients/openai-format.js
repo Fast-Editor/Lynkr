@@ -18,7 +18,7 @@ const logger = require("../logger");
 function resolveMaxOutputTokens(...candidates) {
   return candidates.find((value) => Number.isInteger(value) && value > 0);
 }
- * Turn an OpenAI tool call's `arguments` into an Anthropic tool_use `input`.
+/* * Turn an OpenAI tool call's `arguments` into an Anthropic tool_use `input`.
  *
  * Clients echo past tool calls back verbatim, so this sees whatever a model
  * once produced: an empty string for a no-argument call, JSON cut off by an
