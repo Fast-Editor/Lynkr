@@ -1,6 +1,6 @@
 {
   "name": "lynkr",
-  "version": "9.14.31",
+  "version": "9.14.32",
   "files": [
     "index.js",
     "install.sh",
