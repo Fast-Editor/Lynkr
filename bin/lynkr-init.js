@@ -158,6 +158,17 @@ const PROVIDERS = {
     ],
     defaultModel: 'StandardCompute',
   },
+  morse: {
+    label: 'Morse (OpenAI-compatible)',
+    local: false,
+    creds: [
+      { key: 'MORSE_API_KEY', label: 'Morse API key', secret: true },
+    ],
+    extras: [
+      { key: 'MORSE_ENDPOINT', label: 'Chat Completions endpoint', default: 'https://inference.trymorse.ai/v1/chat/completions' },
+    ],
+    defaultModel: 'z-ai/glm-5.3-flash-uncensored',
+  },
   openrouter: {
     label: 'OpenRouter (100+ models, one key)',
     local: false,
@@ -261,7 +272,7 @@ const PROVIDERS = {
 
 const PROVIDER_ORDER = [
   'ollama', 'llamacpp', 'lmstudio',
-  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'openrouter', 'edenai',
+  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'morse', 'openrouter', 'edenai',
   'databricks', 'bedrock', 'vertex', 'zai', 'moonshot', 'baidu', 'fireworks', 'orcarouter',
 ];
 const TIERS = ['SIMPLE', 'MEDIUM', 'COMPLEX', 'REASONING'];

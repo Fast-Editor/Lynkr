@@ -2067,6 +2067,72 @@ async function invokeStandardCompute(body) {
   return response;
 }
 
+async function invokeMorse(body) {
+  if (!config.morse?.apiKey) {
+    throw new Error("Morse API key is not configured.");
+  }
+
+  const {
+    convertAnthropicToolsToOpenRouter,
+    convertAnthropicMessagesToOpenRouter
+  } = require("./openrouter-utils");
+
+  const endpoint = config.morse.endpoint || "https://inference.trymorse.ai/v1/chat/completions";
+  const headers = {
+    "Authorization": `Bearer ${config.morse.apiKey}`,
+    "Content-Type": "application/json",
+  };
+
+  const messages = convertAnthropicMessagesToOpenRouter(body.messages || []);
+  if (body.system) {
+    messages.unshift({ role: "system", content: body.system });
+  }
+
+  const morseBody = {
+    model: body._suggestionModeModel || body._tierModel || config.morse.model || "z-ai/glm-5.3-flash-uncensored",
+    messages,
+    temperature: body.temperature ?? 0.7,
+    max_tokens: body.max_tokens ?? 16384,
+    top_p: body.top_p ?? 1.0,
+    stream: body.stream ?? false,
+  };
+
+  const toolsToSend = Array.isArray(body.tools) ? body.tools : [];
+
+  if (toolsToSend.length > 0) {
+    morseBody.tools = convertAnthropicToolsToOpenRouter(toolsToSend);
+    morseBody.parallel_tool_calls = false;
+    morseBody.tool_choice = forwardToolChoice(body);
+  }
+
+  logger.debug({
+    endpoint,
+    model: morseBody.model,
+    hasTools: !!morseBody.tools,
+    toolCount: morseBody.tools?.length || 0,
+    temperature: morseBody.temperature,
+    max_tokens: morseBody.max_tokens,
+  }, "=== MORSE REQUEST ===");
+
+  // Chat completions are billable POSTs, so Morse requests are never
+  // replayed automatically (same policy as invokeAtmoRouter). A 429 is thrown
+  // so invokeModel's caller can escalate to a different provider/tier.
+  const response = await performJsonRequest(endpoint, {
+    headers,
+    body: morseBody,
+    maxRetriesOverride: 0,
+    retryableStatusesOverride: [],
+  }, "Morse");
+
+  if (!response.ok && response.status === 429) {
+    const err = new Error(`Morse rate-limited: ${String(response.json?.error?.message || '').slice(0, 120)}`);
+    err.status = 429;
+    throw err;
+  }
+
+  return response;
+}
+
 async function invokeLlamaCpp(body, _incomingHeaders = {}) {
   if (!config.llamacpp?.endpoint) {
     throw new Error("llama.cpp endpoint is not configured.");
@@ -4099,6 +4165,7 @@ const PROVIDER_INVOKERS = {
   runcrate: invokeRuncrate,
   openscale: invokeOpenScale,
   standardcompute: invokeStandardCompute,
+  morse: invokeMorse,
   llamacpp: invokeLlamaCpp,
   lmstudio: invokeLMStudio,
   bedrock: invokeBedrock,
@@ -5039,6 +5106,7 @@ module.exports = {
   invokeRuncrate,
   invokeOpenScale,
   invokeStandardCompute,
+  invokeMorse,
   invokeOrcaRouter,
   invokeCursor,
   PROVIDER_INVOKERS,
