@@ -56,6 +56,8 @@ function getDestinationUrl(providerType) {
       return config.openscale?.endpoint ?? 'https://api.openscale.so/v1/chat/completions';
     case 'standardcompute':
       return config.standardcompute?.endpoint ?? 'https://api.stdcmpt.com/v1/chat/completions';
+    case 'morse':
+      return config.morse?.endpoint ?? 'https://inference.trymorse.ai/v1/chat/completions';
     case 'llamacpp':
       return config.llamacpp?.endpoint ?? 'unknown';
     case 'lmstudio':
@@ -1229,7 +1231,7 @@ function sanitizePayload(payload) {
     } else {
       clean.tools = ensureAnthropicToolFormat(clean.tools);
     }
-  } else if (providerType === "azure-openai" || providerType === "openai" || providerType === "atlas" || providerType === "cheaperinference" || providerType === "atmorouter" || providerType === "runcrate" || providerType === "openscale" || providerType === "standardcompute") {
+  } else if (providerType === "azure-openai" || providerType === "openai" || providerType === "atlas" || providerType === "cheaperinference" || providerType === "atmorouter" || providerType === "runcrate" || providerType === "openscale" || providerType === "standardcompute" || providerType === "morse") {
     // Azure OpenAI / OpenAI-compatible providers support tools — keep Anthropic format; the
     // client converts to Chat Completions / Responses format. Without this
     // branch the unknown-provider catch-all below deletes the tools.

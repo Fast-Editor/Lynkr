@@ -1006,6 +1006,42 @@ TIER_REASONING=standardcompute:moonshotai/kimi-k3
 
 ---
 
+### 8g. Morse (OpenAI-Compatible)
+
+**Best for:** Uncensored and standard open-weight models on a private API with zero data retention, through Lynkr's static or tier-based routing
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=morse
+MORSE_API_KEY=your-morse-api-key
+MORSE_MODEL=z-ai/glm-5.3-flash-uncensored
+MORSE_ENDPOINT=https://inference.trymorse.ai/v1/chat/completions
+```
+
+Create a key at [console.trymorse.ai](https://console.trymorse.ai). The endpoint is OpenAI-compatible, so Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
+
+The catalog includes uncensored variants (GLM 5.3, DeepSeek V4.1 Flash, Gemma 4 26B, Kimi K3.1 Pro, ids ending in `-uncensored`) next to the standard models; uncensored models need paid credits. Morse can also be selected per tier:
+
+```env
+TIER_SIMPLE=morse:z-ai/glm-5.3-flash-uncensored
+TIER_MEDIUM=morse:deepseek-ai/deepseek-v4.1-flash-uncensored
+TIER_COMPLEX=morse:z-ai/glm-5.3-uncensored
+TIER_REASONING=morse:moonshotai/kimi-k3.1-pro-uncensored
+```
+
+`MORSE_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. The full model list is public at `GET https://inference.trymorse.ai/v1/models`.
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Relays model reasoning as `reasoning_content`
+- Uses Bearer authentication and accepts a custom `MORSE_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+
+---
+
 ### 9. LM Studio (Local with GUI)
 
 **Best for:** Local models with graphical interface

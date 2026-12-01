@@ -186,6 +186,19 @@ async function getConfiguredProviders() {
     });
   }
 
+  // Check Morse (OpenAI-compatible Chat Completions)
+  if (config.morse?.apiKey) {
+    providers.push({
+      name: "morse",
+      type: "morse",
+      baseUrl: config.morse.endpoint || "https://inference.trymorse.ai/v1/chat/completions",
+      enabled: true,
+      models: [
+        { id: config.morse.model || "z-ai/glm-5.3-flash-uncensored", name: "Configured Model" },
+      ]
+    });
+  }
+
   // Check OpenRouter
   if (config.openrouter?.apiKey) {
     providers.push({

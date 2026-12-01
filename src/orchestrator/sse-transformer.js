@@ -45,6 +45,7 @@ const DEFAULT_OPENAI_SSE_PROVIDERS = [
   "runcrate",
   "openscale",
   "standardcompute",
+  "morse",
   "azure-openai",
   "openrouter",
   "databricks",
