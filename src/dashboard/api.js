@@ -281,8 +281,17 @@ function analytics(req, res) {
   }
 }
 
-// Statusline: one cheap snapshot for the zero-token status line — last
-// routed request, today's spend, measured cache re-read share.
+// The TIER_* routing map (`provider:model` per tier) for status surfaces, or
+// null when tier routing is off — config disables it unless all four are set.
+function tierMap() {
+  const tiers = config.modelTiers;
+  if (!tiers?.enabled) return null;
+  return Object.fromEntries(Object.keys(TIER_DEFINITIONS).map((tier) => [tier, tiers[tier]]));
+}
+
+// Statusline: one cheap snapshot for the zero-token status line and the
+// `lynkr tray` menu — last routed request, today's spend, measured cache
+// re-read share, and the tier map the router is currently using.
 function statusline(req, res) {
   try {
     const last = telemetry.query({ limit: 1 })[0] ?? null;
@@ -304,6 +313,7 @@ function statusline(req, res) {
       },
       todaySpendUsd: today?.spend ?? null,
       cacheReadPct: today && today.total > 0 ? Math.round((today.rd / today.total) * 100) : null,
+      tiers: tierMap(),
     });
   } catch (e) {
     res.status(500).json({ error: 'statusline_api_error', detail: e.message });
