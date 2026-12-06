@@ -1136,7 +1136,9 @@ async function invokeAzureOpenAI(body, _incomingHeaders = {}) {
 
   const azureDeployment = body._suggestionModeModel || body._tierModel || config.azureOpenAI.deployment || "";
   const isGpt5 = /gpt-5/i.test(azureDeployment);
-  const maxTokensKey = isGpt5 ? "max_completion_tokens" : "max_tokens";
+  // gpt-6+ deployments (e.g. gpt-6.2-astra) also reject `max_tokens` and any non-default temperature (400).
+  const isGpt6Plus = /gpt-(?:[6-9]|1\d)(?!\d)/i.test(azureDeployment);
+  const maxTokensKey = isGpt5 || isGpt6Plus ? "max_completion_tokens" : "max_tokens";
 
   // gpt-5 family supports much larger output budgets than 16k. The previous
   // 16384 hard cap caused silent mid-stream truncations on long "explain this
@@ -1153,12 +1155,13 @@ async function invokeAzureOpenAI(body, _incomingHeaders = {}) {
     stream: false,
     model: azureDeployment
   };
+  if (isGpt6Plus) delete azureBody.temperature;
 
   // Add tools - inject standard tools if client didn't send any (passthrough mode)
   let toolsToSend = body.tools;
   let toolsInjected = false;
 
-  
+
   if (Array.isArray(toolsToSend) && toolsToSend.length > 0) {
     azureBody.tools = convertAnthropicToolsToOpenRouter(toolsToSend);
     azureBody.parallel_tool_calls = true;
@@ -1393,7 +1396,7 @@ async function invokeAzureOpenAI(body, _incomingHeaders = {}) {
       max_output_tokens: azureBody.max_completion_tokens ?? azureBody.max_tokens,
       tools: responsesTools,
       tool_choice: azureBody.tool_choice,
-      ...(isGpt5 && reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
+      ...((isGpt5 || isGpt6Plus) && reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
       // GPT-5.6 caching is declaration-based: a stable per-conversation key
       // makes prefix cache matching reliable (~90% discount on agent loops).
       // _sessionId is empty on the agentic path, so fall back to a hash of
