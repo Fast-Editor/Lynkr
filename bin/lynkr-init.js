@@ -147,6 +147,17 @@ const PROVIDERS = {
     ],
     defaultModel: 'deepseek/deepseek-v4.1-flash',
   },
+  martllm: {
+    label: 'MartLLM (OpenAI-compatible)',
+    local: false,
+    creds: [
+      { key: 'MARTLLM_API_KEY', label: 'MartLLM API key', secret: true },
+    ],
+    extras: [
+      { key: 'MARTLLM_ENDPOINT', label: 'Chat Completions endpoint', default: 'https://api.martllm.com/v1/chat/completions' },
+    ],
+    defaultModel: 'deepseek/deepseek-v4.1-flash',
+  },
   standardcompute: {
     label: 'Standard Compute (OpenAI-compatible)',
     local: false,
@@ -261,7 +272,7 @@ const PROVIDERS = {
 
 const PROVIDER_ORDER = [
   'ollama', 'llamacpp', 'lmstudio',
-  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'openrouter', 'edenai',
+  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'martllm', 'standardcompute', 'openrouter', 'edenai',
   'databricks', 'bedrock', 'vertex', 'zai', 'moonshot', 'baidu', 'fireworks', 'orcarouter',
 ];
 const TIERS = ['SIMPLE', 'MEDIUM', 'COMPLEX', 'REASONING'];
