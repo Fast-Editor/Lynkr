@@ -18,6 +18,7 @@ const SUBCOMMANDS = {
   connect:       path.join(__dirname, "lynkr-connect-orcarouter.js"),
   route:         path.join(__dirname, "lynkr-route.js"),
   audit:         path.join(__dirname, "lynkr-audit.js"),
+  tray:          path.join(__dirname, "lynkr-tray.js"),
 };
 
 const sub = process.argv[2];
@@ -66,6 +67,8 @@ Usage:
   lynkr stats [options]            Shareable savings-receipt card (also: lynkr usage --card)
   lynkr trajectory [options]       Export agent trajectories as JSONL training data
   lynkr reset <resource>           Clear a stored resource (e.g. session_pins, all)
+  lynkr tray [--install]           Menu-bar status icon: served model, tier, today's spend
+                                    (xbar or SwiftBar on macOS, Argos on GNOME)
 
 Options:
   -h, --help      Show this help message

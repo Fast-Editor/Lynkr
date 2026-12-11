@@ -10,12 +10,52 @@
 const logger = require("../logger");
 
 /**
+ * Pick the first usable output-token cap from the candidates, in order.
+ * Anything that is not a positive integer is ignored.
+ * @param {...*} candidates - Values from the request, most preferred first
+ * @returns {number|undefined} Output-token cap, or undefined when none is set
+ */
+function resolveMaxOutputTokens(...candidates) {
+  return candidates.find((value) => Number.isInteger(value) && value > 0);
+}
+/* * Turn an OpenAI tool call's `arguments` into an Anthropic tool_use `input`.
+ *
+ * Clients echo past tool calls back verbatim, so this sees whatever a model
+ * once produced: an empty string for a no-argument call, JSON cut off by an
+ * output-token limit, or an already-parsed object. Anthropic requires `input`
+ * to be an object; anything that does not parse to one becomes `{}` so a
+ * single bad call in the history cannot fail every later turn.
+ *
+ * @param {*} args - The tool call's `function.arguments`
+ * @param {string} [toolCallId] - For logging only
+ * @returns {Object} Tool input object
+ */
+function parseToolCallArguments(args, toolCallId) {
+  const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (isPlainObject(args)) return args;
+  if (args === undefined || args === null || (typeof args === "string" && !args.trim())) return {};
+  if (typeof args === "string") {
+    try {
+      const parsed = JSON.parse(args);
+      if (isPlainObject(parsed)) return parsed;
+    } catch {
+      // Not valid JSON — handled below
+    }
+  }
+  logger.warn({
+    toolCallId,
+    argumentsPreview: (typeof args === "string" ? args : JSON.stringify(args)).slice(0, 200)
+  }, "Tool call arguments are not a JSON object; using empty input");
+  return {};
+}
+
+/**
  * Convert OpenAI chat completion request to Anthropic messages format
  * @param {Object} openaiRequest - OpenAI format request
  * @returns {Object} Anthropic format request
  */
 function convertOpenAIToAnthropic(openaiRequest) {
-  const { messages, input, model, temperature, max_tokens, top_p, stream, tools, tool_choice } = openaiRequest;
+  const { messages, input, model, temperature, max_tokens, max_completion_tokens, top_p, stream, tools, tool_choice } = openaiRequest;
 
   // Cursor's inline edit uses "input" instead of "messages"
   const messageArray = messages || input;
@@ -122,18 +162,27 @@ function convertOpenAIToAnthropic(openaiRequest) {
         // Convert OpenAI tool_calls to Anthropic tool_use blocks
         const contentBlocks = [];
 
-        // Add text content if present
-        if (msg.content) {
-          contentBlocks.push({ type: "text", text: msg.content });
+        // Add text content if present. Array content was already converted
+        // to Anthropic blocks above; empty text blocks are rejected upstream.
+        if (typeof content === "string" && content) {
+          contentBlocks.push({ type: "text", text: content });
+        } else if (Array.isArray(content)) {
+          contentBlocks.push(...content.filter(part => part?.type !== "text" || part.text));
         }
 
         // Add tool use blocks
         for (const toolCall of msg.tool_calls) {
+          if (!toolCall?.function?.name) {
+            // Nothing to name the tool_use with; its result, if any, falls
+            // through to the orphaned-result handling below.
+            logger.warn({ toolCallId: toolCall?.id }, "Dropping assistant tool call without a function name");
+            continue;
+          }
           contentBlocks.push({
             type: "tool_use",
             id: toolCall.id,
             name: toolCall.function.name,
-            input: JSON.parse(toolCall.function.arguments)
+            input: parseToolCallArguments(toolCall.function.arguments, toolCall.id)
           });
         }
 
@@ -218,9 +267,17 @@ function convertOpenAIToAnthropic(openaiRequest) {
   const anthropicRequest = {
     model: model || "claude-3-5-sonnet-20241022",
     messages: anthropicMessages,
-    max_tokens: max_tokens || 4096,
     stream: stream || false
   };
+
+  // Output cap: OpenAI deprecated `max_tokens` in favour of
+  // `max_completion_tokens`, which current SDKs send instead. When the client
+  // sets neither, leave it unset so the orchestrator applies the same default
+  // as /v1/messages rather than silently capping OpenAI clients lower.
+  const maxTokens = resolveMaxOutputTokens(max_completion_tokens, max_tokens);
+  if (maxTokens !== undefined) {
+    anthropicRequest.max_tokens = maxTokens;
+  }
 
   if (system) {
     anthropicRequest.system = system;
@@ -564,5 +621,7 @@ module.exports = {
   convertOpenAIToAnthropic,
   convertAnthropicToOpenAI,
   convertAnthropicStreamChunkToOpenAI,
-  mapStopReason
+  mapStopReason,
+  resolveMaxOutputTokens,
+  parseToolCallArguments
 };
