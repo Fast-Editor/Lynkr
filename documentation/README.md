@@ -37,6 +37,7 @@ Understand Lynkr's capabilities:
 
 - **[Architecture & Features](features.md)** - System architecture, request flow, format conversion, and core capabilities
 - **[Routing & Model Tiering](routing.md)** - 4-tier model system, 5-phase complexity scoring (including Graphify structural analysis), agentic workflow detection, routing telemetry, and cost optimization
+- **[Menu-Bar Icon](menu-bar.md)** - `lynkr tray`: the served model and routing tier in the macOS menu bar or GNOME panel, with shortcuts to the dashboard and `.env`
 - **[Memory System](memory-system.md)** - Titans-inspired long-term memory with surprise-based filtering and decay
 - **[Token Optimization](token-optimization.md)** - Achieve 60-80% cost reduction through 7 optimization phases including Distill-powered structural dedup, delta rendering, and smart compression
 - **[Headroom Compression](headroom.md)** - 47-92% token reduction through intelligent context compression (Smart Crusher, CCR, LLMLingua) with auto-rebuild on start
@@ -80,7 +81,7 @@ Get help and contribute:
 - [Installation](installation.md) | [Providers](providers.md) | [Claude Code](claude-code-cli.md) | [Claude Desktop](claude-desktop.md) | [Codex CLI](codex-cli.md) | [OpenClaw](openclaw-integration.md) | [Cursor](cursor-integration.md) | [OpenMausBot](openmausbot.md) | [Embeddings](embeddings.md)
 
 ### Features & Optimization
-- [Features](features.md) | [Routing](routing.md) | [Memory System](memory-system.md) | [Token Optimization](token-optimization.md) | [Headroom](headroom.md) | [Tools](tools.md)
+- [Features](features.md) | [Routing](routing.md) | [Menu-Bar Icon](menu-bar.md) | [Memory System](memory-system.md) | [Token Optimization](token-optimization.md) | [Headroom](headroom.md) | [Tools](tools.md)
 
 ### New in v9.0
 - **Codex CLI Full Support** — OpenAI Responses API (`/v1/responses`) with SSE streaming, tool-to-shell conversion, session continuity via `previous_response_id`

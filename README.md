@@ -390,6 +390,22 @@ context). Add to `~/.claude/settings.json`:
 Always prints exactly one line and always exits 0 — a down proxy can never
 break the harness. Set `LYNKR_PORT` if Lynkr isn't on 8081.
 
+### Menu-bar icon (macOS / GNOME)
+
+The served model in your menu bar, coloured by routing tier, with today's
+spend, the `TIER_*` rules, and one-click access to the dashboard and `.env`.
+It runs as a plugin for [SwiftBar](https://github.com/swiftbar/SwiftBar) or
+[xbar](https://xbarapp.com) on macOS, or [Argos](https://github.com/p-e-w/argos)
+on GNOME. Install one of them, then run this from the directory that holds
+your `.env`:
+
+```bash
+lynkr tray --install          # --interval 30s to refresh less often
+```
+
+A stopped proxy shows a grey `◇ Lynkr` instead of a plugin error. See
+[Menu-Bar Icon](documentation/menu-bar.md) for details.
+
 ### Cost tracking & model pricing
 Per-request cost is computed from a model-pricing registry (LiteLLM → models.dev,
 cached 24h) and recorded in telemetry. Models the registry doesn't know record
