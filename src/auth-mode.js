@@ -107,8 +107,10 @@ function classifyAuthMode(headers) {
 
   // 2-5. Authorization header.
   const auth = getHeader(headers, 'authorization');
-  if (auth.startsWith('Bearer ')) {
-    const token = auth.slice('Bearer '.length);
+  // The scheme name is case-insensitive (RFC 7235 §2.1), so `bearer sk-…` is a Bearer token too.
+  const bearer = /^bearer +(.*)$/i.exec(auth);
+  if (bearer) {
+    const token = bearer[1];
     // Order matters: check OAuth Access Token prefix before generic sk-.
     if (token.startsWith('sk-ant-oat')) return 'oauth';
     if (token.startsWith('sk-ant-api') || token.startsWith('sk-')) return 'payg';

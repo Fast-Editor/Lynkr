@@ -71,6 +71,18 @@ test('third-party harness UAs NEVER classify as subscription — token shape dec
   }
 });
 
+test('the Bearer scheme is read case-insensitively, as RFC 7235 defines auth schemes', () => {
+  for (const scheme of ['Bearer', 'bearer', 'BEARER']) {
+    assert.equal(classifyAuthMode({ authorization: `${scheme} sk-ant-api03-abc` }), 'payg', scheme);
+    assert.equal(classifyAuthMode({ authorization: `${scheme} sk-proj-abc` }), 'payg', scheme);
+    assert.equal(classifyAuthMode({ authorization: `${scheme} sk-ant-oat01-abc` }), 'oauth', scheme);
+    assert.equal(classifyAuthMode({ authorization: `${scheme} aaa.bbb.ccc` }), 'oauth', scheme);
+  }
+  // Other schemes still read as OAuth-style credentials.
+  assert.equal(classifyAuthMode({ authorization: 'AWS4-HMAC-SHA256 Credential=x' }), 'oauth');
+  assert.equal(classifyAuthMode({ authorization: 'Basic dXNlcjpwYXNz' }), 'oauth');
+});
+
 test('the prefix list contains ONLY first-party Anthropic clients', () => {
   assert.deepEqual(SUBSCRIPTION_UA_PREFIXES.sort(), [
     'anthropic-cli/',
