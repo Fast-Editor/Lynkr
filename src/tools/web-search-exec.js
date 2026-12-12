@@ -46,6 +46,8 @@ function canAutoResolveAll(toolCalls) {
     && toolCalls.every((tc) => isAutoResolvable(tc?.function?.name ?? tc?.name));
 }
 
+const MAX_FETCH_REDIRECTS = 5;
+
 function isHostAllowed(urlStr) {
   if (config.webSearch?.allowAllHosts) return true;
   try {
@@ -122,10 +124,28 @@ async function fetchUrl(targetUrl) {
   const maxPreview = config.webSearch?.bodyPreviewMax || 10000;
   const timeoutMs = config.webSearch?.timeoutMs || 10000;
   try {
-    const res = await _withTimeout(
-      (signal) => fetch(targetUrl, { signal }),
-      timeoutMs,
-    );
+    // Follow redirects by hand so every hop passes the allowlist; fetch's own
+    // following would let an allowed host hand the request to any other host.
+    let currentUrl = targetUrl;
+    let res;
+    for (let hops = 0; ; hops += 1) {
+      res = await _withTimeout(
+        (signal) => fetch(currentUrl, { signal, redirect: "manual" }),
+        timeoutMs,
+      );
+      const location = res.status >= 300 && res.status < 400 ? res.headers?.get?.("location") : null;
+      if (!location) break;
+      await res.body?.cancel?.();
+      if (hops >= MAX_FETCH_REDIRECTS) {
+        return { url: targetUrl, error: `too many redirects (more than ${MAX_FETCH_REDIRECTS})` };
+      }
+      const nextUrl = new URL(location, currentUrl).toString();
+      if (!isHostAllowed(nextUrl)) {
+        logger.warn({ url: targetUrl, redirect: nextUrl }, "[web-search-exec] redirect blocked — host not allowed");
+        return { url: targetUrl, error: "redirect to a host not in allowedHosts (WEB_SEARCH_ALLOW_ALL=false)" };
+      }
+      currentUrl = nextUrl;
+    }
     const text = await res.text();
     return {
       url: targetUrl,
