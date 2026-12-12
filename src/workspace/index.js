@@ -21,10 +21,17 @@ function expandTilde(targetPath) {
   return targetPath;
 }
 
+// A plain prefix check would let a sibling such as "<root>-secrets" pass, so compare by path
+// segments instead.
+function isInsideWorkspace(resolved) {
+  const relative = path.relative(workspaceRoot, resolved);
+  return relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative));
+}
+
 function isExternalPath(targetPath) {
   const expanded = expandTilde(targetPath);
   const resolved = path.resolve(workspaceRoot, expanded);
-  return !resolved.startsWith(workspaceRoot);
+  return !isInsideWorkspace(resolved);
 }
 
 async function readExternalFile(targetPath, encoding = "utf8") {
@@ -42,7 +49,7 @@ function resolveWorkspacePath(targetPath) {
     throw new Error("Path must be a non-empty string.");
   }
   const resolved = path.resolve(workspaceRoot, targetPath);
-  if (!resolved.startsWith(workspaceRoot)) {
+  if (!isInsideWorkspace(resolved)) {
     throw new Error("Access outside workspace is not permitted.");
   }
   return resolved;
