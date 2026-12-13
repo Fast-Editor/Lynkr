@@ -5,15 +5,6 @@ fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 pydantic>=2.9.0
 
-# Upstream Headroom — exposes the one-function compress() API.
-# Pin to v0.20.10 (last-tested upstream tag) to avoid chasing
-# breaking changes from a project shipping multiple releases per day.
-# Bump deliberately, not blindly.
-#
-# 2026-08-19: dropped the [all] extra. It ships Kompress-base (HuggingFace
-# ML compressor, ~30% extra compression on text-heavy outputs) but on
-# linux/aarch64 it drags in torch + a full CUDA wheel stack — 4GB+ of image
-# for a Mac host with no NVIDIA GPU, and the build filled the disk.
-# server.py degrades gracefully without it. Re-add [all] deliberately if
-# the ML compressor is worth the image weight on your host.
-headroom-ai==0.20.10
+# Use a release with native Rust wheels, including Linux aarch64.
+# The optional ML dependencies are omitted to keep the sidecar image small.
+headroom-ai==0.46.0
