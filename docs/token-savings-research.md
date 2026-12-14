@@ -20,6 +20,12 @@ inputs), #4 in-flight coalescing, #6 delta encoding, #3 tool disclosure
 (provider-neutral retrieval plus an in-loop `tool_search`), and the #2
 `context_management` pass-through for the native Anthropic provider.
 
+All token-saving switches are now **on by default** except caveman
+(`CONTEXT_PRUNING_ENABLED`, `DELTA_TOOL_OUTPUT_ENABLED`,
+`TOOL_DISCLOSURE_ENABLED`, `IN_FLIGHT_COALESCING_ENABLED`); set any to `false`
+to disable. The thinking-budget cap (`THINKING_MAX_BUDGET_TOKENS=8192`) bounds
+output tokens.
+
 Deferred: OpenAI-only image downscaling (needs an image pipeline) and the
 Anthropic-native `defer_loading` variant (the provider-neutral path covers it).
 
@@ -35,7 +41,7 @@ Anthropic-native `defer_loading` variant (the provider-neutral path covers it).
 | 4 | **In-flight request coalescing** (single-flight) | **Missing.** Semantic cache only helps after a response is stored | 10 concurrent identical requests → **1 provider call** | S | **Build** — no quality risk |
 | 5 | **Stale image pruning** | **Missing.** Images pass through every turn; only routing/capability checks exist | ~1,560–4,784 tokens per stale screenshot per turn (Anthropic tiers); elided in prototype #1 | S (inside #1) | **Include in #1** |
 | 6 | **Delta-encoded repeated tool output** | **Dead code.** `distill.deltaRender` and the `previousResult` option exist, but no caller ever supplies it | 5 repeated jest runs: **71.3%** fewer chars than resending each run | S | **Wire after #1**, with a size/overlap gate |
-| — | Thinking-block pruning | Not needed | Anthropic API already filters and bills only the blocks shown | — | **Do not build** (see §9) |
+| — | Thinking-block pruning | Not needed | Anthropic API already filters and bills only the blocks shown | — | **Do not build** (see §10) |
 
 The single most important design rule: **any history rewrite must be frozen in
 buckets**. A pruning window that slides every turn mutates the prompt prefix
@@ -540,7 +546,32 @@ more lines. Measure on the repo's benchmark traces before defaulting on.
 
 ---
 
-## 9. Rejected ideas (negative results worth recording)
+## 9. Output tokens
+
+Output is the expensive side (Anthropic prices it ~5× input), and most of the
+work above only reduces input. What Lynkr already has and what is worth adding:
+
+| Lever | Status | Notes |
+|---|---|---|
+| `max_tokens` default 16,384 + provider floors | Present | `src/orchestrator/index.js:983`, `src/clients/databricks.js:621` |
+| Thinking budget pass-through | Present | Client's `thinking.budget_tokens` went upstream unchanged |
+| **Thinking budget cap (8,192)** | **Added** | `THINKING_MAX_BUDGET_TOKENS`; only lowers, keeps budget < `max_tokens`. Clients such as Claude Code attach 31,999 to every request |
+| OpenRouter reasoning effort mapping | Present | `src/clients/databricks.js:867` |
+| Brevity instruction (caveman) | Present, off | Deliberately left off |
+| Token-efficient tool use beta | **Not worth adding** | Anthropic documents it as a no-op on Claude 4+ (it targeted Sonnet 3.7); max 70%, ~14% average |
+| Per-route `max_tokens` calibration | Recommended | Set from observed P99 output length, not the model maximum; log truncations (`stop_reason: max_tokens`) |
+| Stop sequences / assistant prefill | Recommended (client-side) | Both are request fields; Lynkr forwards them for the Anthropic path but only converts them for Ollama/Bedrock |
+| Structured output instead of prose | Recommended (client-side) | Fewer filler tokens; also avoids retry cost on parse errors |
+| "Do not restate tool output" instruction | Recommended, behavior-changing | Like caveman it alters every response; keep opt-in |
+
+The thinking cap is the only default-on output change: it bounds a hidden cost
+without touching normal answer length. On newer adaptive-thinking models
+`budget_tokens` is ignored (depth is steered by `effort`), so the cap is a
+no-op there and a real bound on older models.
+
+---
+
+## 10. Rejected ideas (negative results worth recording)
 
 ### Thinking-block pruning — do not build
 
@@ -601,7 +632,7 @@ Worth tracking, not worth building into Lynkr now.
 
 ---
 
-## 10. Bugs and observability gaps found while verifying
+## 11. Bugs and observability gaps found while verifying
 
 These are not new techniques, but they distort the numbers used to justify
 token work:
@@ -631,7 +662,7 @@ token work:
 
 ---
 
-## 11. Recommended roadmap
+## 12. Recommended roadmap
 
 | Phase | Work | Effort | Expected impact | Quality guardrail |
 |---|---|---|---|---|
@@ -652,7 +683,7 @@ designed together (both must respect the bucketed cache frontier).
 
 ---
 
-## 12. Evidence appendix
+## 13. Evidence appendix
 
 All commands were run from the repo root with Electron's embedded Node:
 
@@ -717,7 +748,7 @@ grep -rn "image" src/context/compression.js src/context/budget.js
 
 ---
 
-## 13. Sources
+## 14. Sources
 
 - Anthropic, *Context editing* — `clear_tool_uses_20250919`,
   `clear_thinking_20251015`, `clear_at_least`, cache interaction:

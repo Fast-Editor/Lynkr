@@ -1131,6 +1131,31 @@ function sanitizePayload(payload) {
     delete clean.thinking;
   }
 
+  // Cap extended-thinking budgets: thinking tokens are billed as output, and
+  // clients (e.g. Claude Code) often attach very large budgets to every
+  // request. Only ever lowers a budget, and keeps it below max_tokens.
+  const thinkingCap = config.thinkingBudgetCap;
+  if (
+    clean.thinking &&
+    typeof clean.thinking === "object" &&
+    clean.thinking.type === "enabled" &&
+    Number.isFinite(thinkingCap) &&
+    thinkingCap > 0
+  ) {
+    const budget = Number(clean.thinking.budget_tokens);
+    if (Number.isFinite(budget) && budget > thinkingCap) {
+      const room = Number(clean.max_tokens) - 1024;
+      const capped = Math.max(
+        1024,
+        Math.min(thinkingCap, Number.isFinite(room) && room > 0 ? room : thinkingCap)
+      );
+      if (capped < budget) {
+        clean.thinking = { ...clean.thinking, budget_tokens: capped };
+        logger.debug({ from: budget, to: capped }, "Capped thinking budget");
+      }
+    }
+  }
+
   if (Array.isArray(clean.tools) && clean.tools.length === 0) {
     delete clean.tools;
   } else if (providerType === "databricks") {
