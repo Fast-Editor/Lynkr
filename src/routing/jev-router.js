@@ -204,7 +204,9 @@ function _num01(v) {
  */
 async function evaluateJev(state, { fetchFn = null, endpoint = JEV_ENDPOINT, apiKey = null } = {}) {
   const key = apiKey || getApiKey();
-  if (!key) return null;
+  // An injected fetch owns transport and auth (tests, custom clients), so it
+  // may run without a key; the default fetch requires one.
+  if (!key && !fetchFn) return null;
   const fetchImpl = fetchFn || globalThis.fetch;
   if (typeof fetchImpl !== 'function') return null;
   const started = Date.now();
@@ -217,9 +219,11 @@ async function evaluateJev(state, { fetchFn = null, endpoint = JEV_ENDPOINT, api
         risky: { type: 'noul', instructions: RISK_INSTRUCTIONS },
       },
     };
+    const headers = { 'Content-Type': 'application/json' };
+    if (key) headers.Authorization = `Bearer ${key}`;
     const resp = await fetchImpl(endpoint, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(JEV_TIMEOUT_MS),
     });
