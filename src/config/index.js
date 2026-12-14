@@ -845,6 +845,19 @@ var config = {
   toolResultCompression: {
     enabled: process.env.TOOL_RESULT_COMPRESSION_ENABLED !== "false",
   },
+  contextPruning: {
+    // Opt-in: elides stale tool exchanges. Off unless explicitly enabled.
+    enabled: process.env.CONTEXT_PRUNING_ENABLED === "true",
+    keepRecent: Number.parseInt(process.env.CONTEXT_PRUNING_KEEP_RECENT ?? "4", 10),
+    minElideChars: Number.parseInt(process.env.CONTEXT_PRUNING_MIN_CHARS ?? "1200", 10),
+    bucketResults: Number.parseInt(process.env.CONTEXT_PRUNING_BUCKET ?? "4", 10),
+    elideToolUseInputs: process.env.CONTEXT_PRUNING_ELIDE_INPUTS !== "false",
+    keepRelevantResults: Number.parseInt(process.env.CONTEXT_PRUNING_KEEP_RELEVANT ?? "0", 10),
+  },
+  inFlightCoalescing: {
+    // Safe by default: identical concurrent requests share one completion.
+    enabled: process.env.IN_FLIGHT_COALESCING_ENABLED !== "false",
+  },
   caveman: {
     enabled: cavemanEnabled,
     level: cavemanLevel,

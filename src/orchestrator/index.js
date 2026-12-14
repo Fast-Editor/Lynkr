@@ -1112,7 +1112,17 @@ function sanitizePayload(payload) {
   } else {
     delete clean.system;
   }
-  DROP_KEYS.forEach((key) => delete clean[key]);
+  // Anthropic-native context editing (`clear_tool_uses`/`clear_thinking`):
+  // forward the client's config to the native Anthropic API, which performs
+  // the clearing server-side and handles cache invalidation. Other providers
+  // do not understand the field, so keep dropping it there. The matching
+  // `anthropic-beta: context-management-2025-06-27` header is forwarded
+  // verbatim by the Anthropic client (databricks.js), so nothing is added here.
+  const forwardsContextManagement = providerType === "azure-anthropic";
+  DROP_KEYS.forEach((key) => {
+    if (key === "context_management" && forwardsContextManagement) return;
+    delete clean[key];
+  });
 
   // Conditionally keep or strip the `thinking` parameter based on provider
   const { getThinkingBehavior } = require("../clients/provider-capabilities");
@@ -1982,6 +1992,33 @@ IMPORTANT TOOL USAGE RULES:
     compressToolResults(cleanPayload.messages, { tier: "COMPLEX" });
   }
 
+  // Stale tool-exchange pruning (opt-in): elide old tool payloads behind tee
+  // references after compression, keeping the recent window verbatim. Same
+  // client-profile veto as compression: app harnesses whose tool results ARE
+  // the data must stay intact.
+  if (config.contextPruning?.enabled && toolResultCompressionAllowed(cleanPayload)) {
+    try {
+      const { pruneContextMessages } = require("../context/context-pruning");
+      const { teeStore } = require("../context/tool-result-compressor");
+      const pruned = pruneContextMessages(cleanPayload.messages, {
+        keepRecentToolResults: config.contextPruning.keepRecent,
+        minElideChars: config.contextPruning.minElideChars,
+        bucketResults: config.contextPruning.bucketResults,
+        elideToolUseInputs: config.contextPruning.elideToolUseInputs,
+        keepRelevantResults: config.contextPruning.keepRelevantResults,
+        onElide: (content) =>
+          teeStore(typeof content === "string" ? content : JSON.stringify(content)),
+      });
+      cleanPayload.messages = pruned.messages;
+      logger.debug(
+        { sessionId: session?.id ?? null, ...pruned.stats },
+        "Context pruning applied"
+      );
+    } catch (err) {
+      logger.warn({ err, sessionId: session?.id ?? null }, "Context pruning failed, continuing");
+    }
+  }
+
   // MCP-aware tool dedup: drop built-in tools superseded by present MCP tools
   // (e.g. WebSearch/WebFetch when Exa/Tavily MCP is available). Always on.
   const { applyToolDedup } = require("../context/tool-dedup");
@@ -2043,7 +2080,22 @@ IMPORTANT TOOL USAGE RULES:
     delete cleanPayload._forceProvider;
   }
   try {
-    databricksResponse = await invokeModel(cleanPayload, invokeOpts);
+    // In-flight coalescing: identical concurrent provider calls (retries,
+    // duplicate tabs, reconnects) share one completion. The key includes the
+    // auth identity so tenants never share a response, and streaming requests
+    // are skipped because a stream can only be consumed once.
+    if (config.inFlightCoalescing?.enabled !== false && !cleanPayload.stream) {
+      const { getInFlightCoalescer, canonicalKey } = require("../cache/in-flight");
+      const key = canonicalKey(cleanPayload, {
+        forceProvider: invokeOpts.forceProvider ?? null,
+        auth: headers?.authorization || headers?.Authorization || null,
+      });
+      databricksResponse = await getInFlightCoalescer().run(key, () =>
+        invokeModel(cleanPayload, invokeOpts)
+      );
+    } else {
+      databricksResponse = await invokeModel(cleanPayload, invokeOpts);
+    }
     if (agentTimer) agentTimer.mark("invokeModel");
   } catch (modelError) {
     const isConnectionError = modelError.cause?.code === 'ECONNREFUSED'
