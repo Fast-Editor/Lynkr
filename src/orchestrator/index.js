@@ -1483,6 +1483,30 @@ async function runAgentLoop({
   const { createTimer } = require("../utils/perf-timer");
   const agentTimer = createTimer("agentLoop");
   const settings = resolveLoopOptions(options);
+
+  // Progressive tool disclosure (opt-in): send only the tools relevant to
+  // this request and keep the rest behind the internal tool_search tool.
+  // Resolved in-loop below; the full catalog stays on _toolCatalog (an
+  // underscored field, stripped before the request reaches any provider).
+  if (config.toolDisclosure?.enabled && Array.isArray(cleanPayload.tools)) {
+    try {
+      if (cleanPayload.tools.length > (config.toolDisclosure.minTools ?? 8)) {
+        const { applyInitialDisclosure } = require("../tools/tool-search-exec");
+        const disclosed = applyInitialDisclosure(cleanPayload, {
+          topK: config.toolDisclosure.topK,
+          coreTools: config.toolDisclosure.coreTools,
+        });
+        if (disclosed) {
+          logger.debug(
+            { sessionId: session?.id ?? null, ...disclosed },
+            "Progressive tool disclosure applied"
+          );
+        }
+      }
+    } catch (err) {
+      logger.warn({ err, sessionId: session?.id ?? null }, "Tool disclosure failed, sending full catalog");
+    }
+  }
   // Initialize audit logger (no-op if disabled)
   const auditLogger = createAuditLogger(config.audit);
   const start = Date.now();
@@ -2458,6 +2482,26 @@ IMPORTANT TOOL USAGE RULES:
     }
 
     if (toolCalls.length > 0) {
+      // Internal tool_search calls: Lynkr loads the matching schemas and
+      // continues the loop; the client never sees the exchange.
+      if (cleanPayload._toolCatalog) {
+        const toolSearchExec = require("../tools/tool-search-exec");
+        if (toolSearchExec.canResolveAll(toolCalls, cleanPayload._toolCatalog)) {
+          const resolved = toolSearchExec.resolve(
+            toolCalls,
+            cleanPayload.messages,
+            cleanPayload._toolCatalog,
+            { tools: cleanPayload.tools, topK: config.toolDisclosure?.topK }
+          );
+          logger.info(
+            { sessionId: session?.id ?? null, loaded: resolved.loaded },
+            "Resolved tool_search internally"
+          );
+          steps++;
+          continue;
+        }
+      }
+
       // Auto-resolve web_search/web_fetch server-side, but ONLY for clients
       // src/routing/client-profiles.js's detectClient() didn't recognize —
       // i.e. we have no signal the caller can fulfill these itself. Known

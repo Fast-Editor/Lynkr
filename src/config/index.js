@@ -858,6 +858,20 @@ var config = {
     // Safe by default: identical concurrent requests share one completion.
     enabled: process.env.IN_FLIGHT_COALESCING_ENABLED !== "false",
   },
+  deltaToolOutput: {
+    // Opt-in: delta-encode repeated tool output against the previous run.
+    enabled: process.env.DELTA_TOOL_OUTPUT_ENABLED === "true",
+  },
+  toolDisclosure: {
+    // Opt-in: send only relevant tools and keep the rest behind tool_search.
+    enabled: process.env.TOOL_DISCLOSURE_ENABLED === "true",
+    topK: Number.parseInt(process.env.TOOL_DISCLOSURE_TOP_K ?? "5", 10),
+    minTools: Number.parseInt(process.env.TOOL_DISCLOSURE_MIN_TOOLS ?? "8", 10),
+    coreTools: (process.env.TOOL_DISCLOSURE_CORE_TOOLS ?? "Read,Write,Edit,Bash,Grep,Glob")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  },
   caveman: {
     enabled: cavemanEnabled,
     level: cavemanLevel,

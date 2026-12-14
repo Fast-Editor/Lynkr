@@ -13,6 +13,18 @@ Companion code and measurements:
 
 ---
 
+## Implementation status (this branch)
+
+Shipped: #1 stale-exchange pruning (includes #5 images and stale `tool_use`
+inputs), #4 in-flight coalescing, #6 delta encoding, #3 tool disclosure
+(provider-neutral retrieval plus an in-loop `tool_search`), and the #2
+`context_management` pass-through for the native Anthropic provider.
+
+Deferred: OpenAI-only image downscaling (needs an image pipeline) and the
+Anthropic-native `defer_loading` variant (the provider-neutral path covers it).
+
+---
+
 ## TL;DR
 
 | # | Technique | Status in Lynkr | Measured here | Effort | Recommendation |
