@@ -55,7 +55,10 @@ const DEFAULTS = {
 const IMAGE_TYPES = new Set(['image', 'image_url', 'input_image']);
 
 function isErrorResult(block) {
-  if (!block || block.type !== 'tool_result') return false;
+  if (!block) return false;
+  // OpenAI-shaped tool message.
+  if (block.role === 'tool') return /^error\b/i.test(String(block.content || '').trim());
+  if (block.type !== 'tool_result') return false;
   if (block.is_error === true) return true;
   const content = block.content;
   if (typeof content === 'string') return /^error\b/i.test(content.trim());
@@ -110,6 +113,11 @@ function fingerprint(content) {
 function collectToolUses(messages) {
   const map = new Map();
   for (const msg of messages) {
+    if (Array.isArray(msg.tool_calls)) {
+      for (const call of msg.tool_calls) {
+        if (call?.id) map.set(call.id, call.function?.name || 'tool');
+      }
+    }
     if (!Array.isArray(msg.content)) continue;
     for (const block of msg.content) {
       if (block && block.type === 'tool_use' && block.id) {
@@ -120,12 +128,26 @@ function collectToolUses(messages) {
   return map;
 }
 
+/** All tool results in order, with their location. Handles both shapes:
+ *  Anthropic `tool_result` blocks and OpenAI `role: "tool"` messages. */
 function collectToolResults(messages) {
   const refs = [];
   messages.forEach((msg, msgIndex) => {
+    if (msg && msg.role === 'tool') {
+      refs.push({
+        msgIndex,
+        blockIndex: -1,
+        block: msg,
+        toolUseId: msg.tool_call_id,
+        openai: true,
+      });
+      return;
+    }
     if (!Array.isArray(msg.content)) return;
     msg.content.forEach((block, blockIndex) => {
-      if (block && block.type === 'tool_result') refs.push({ msgIndex, blockIndex, block });
+      if (block && block.type === 'tool_result') {
+        refs.push({ msgIndex, blockIndex, block, toolUseId: block.tool_use_id, openai: false });
+      }
     });
   });
   return refs;
@@ -246,7 +268,7 @@ function pruneContextMessages(messages, options = {}) {
   const relevantKeep = selectRelevant(clone, refs, keepFrom, opts);
 
   for (let i = 0; i < refs.length; i++) {
-    const { block } = refs[i];
+    const { block, toolUseId } = refs[i];
     const chars = contentChars(block.content);
     const images = contentImageCount(block.content);
     if (chars === 0 && images === 0) continue;
@@ -260,13 +282,13 @@ function pruneContextMessages(messages, options = {}) {
     }
 
     if (i >= keepFrom) {
-      seen.set(fingerprint(block.content), block.tool_use_id);
+      seen.set(fingerprint(block.content), toolUseId);
       continue;
     }
     if (opts.keepErrors && isErrorResult(block)) continue;
 
     if (relevantKeep.has(i)) {
-      seen.set(fingerprint(block.content), block.tool_use_id);
+      seen.set(fingerprint(block.content), toolUseId);
       stats.resultsKeptRelevant++;
       continue;
     }
@@ -274,24 +296,37 @@ function pruneContextMessages(messages, options = {}) {
     const tooLarge = chars >= opts.minElideChars;
     const oldImage = opts.elideImages && images > 0;
     if (!tooLarge && !oldImage) {
-      seen.set(fingerprint(block.content), block.tool_use_id);
+      seen.set(fingerprint(block.content), toolUseId);
       continue;
     }
 
-    const toolName = toolNames.get(block.tool_use_id) || 'tool';
+    const toolName = toolNames.get(toolUseId) || 'tool';
     if (
       typeof opts.shouldKeep === 'function' &&
       opts.shouldKeep({ block, toolName, index: i, total: refs.length })
     ) {
-      seen.set(fingerprint(block.content), block.tool_use_id);
+      seen.set(fingerprint(block.content), toolUseId);
       continue;
     }
     block.content = placeholderFor(block, toolName, opts, stats);
   }
 
   if (opts.elideToolUseInputs) {
-    const resultIndexById = new Map(refs.map((ref, index) => [ref.block.tool_use_id, index]));
+    const resultIndexById = new Map(refs.map((ref, index) => [ref.toolUseId, index]));
     for (const msg of clone) {
+      // OpenAI-shaped assistant turn.
+      if (msg.role === 'assistant' && Array.isArray(msg.tool_calls)) {
+        for (const call of msg.tool_calls) {
+          const resultIndex = resultIndexById.get(call?.id);
+          if (resultIndex === undefined || resultIndex >= keepFrom) continue;
+          const args = call.function?.arguments;
+          if (typeof args === 'string') {
+            call.function.arguments = elideArguments(args, opts, stats);
+          } else if (args && typeof args === 'object') {
+            call.function.arguments = elideInputValue(args, opts, stats);
+          }
+        }
+      }
       if (!Array.isArray(msg.content)) continue;
       for (const block of msg.content) {
         if (!block || block.type !== 'tool_use' || !block.input) continue;
@@ -333,6 +368,23 @@ function pruneContextMessages(messages, options = {}) {
   return { messages: clone, stats };
 }
 
+/**
+ * Elide large strings inside a JSON-encoded tool_calls arguments string.
+ * Falls back to the original string when it is not valid JSON.
+ */
+function elideArguments(raw, opts, stats) {
+  if (raw.length < opts.minInputElideChars) return raw;
+  if (raw.startsWith(opts.inputMarker)) return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return JSON.stringify(elideInputValue(parsed, opts, stats));
+  } catch {
+    const ref = typeof opts.onElide === 'function' ? opts.onElide(raw) : null;
+    stats.inputsElided++;
+    return `${opts.inputMarker} ${raw.length.toLocaleString('en-US')} chars.${ref ? ` Full: ${ref}.` : ''}]`;
+  }
+}
+
 function blockTextChars(block) {
   if (!block || typeof block !== 'object') return 0;
   if (block.type === 'text') return String(block.text || '').length;
@@ -348,6 +400,11 @@ function messagesChars(messages) {
     if (typeof msg.content === 'string') chars += msg.content.length;
     else if (Array.isArray(msg.content)) {
       for (const block of msg.content) chars += blockTextChars(block);
+    }
+    if (Array.isArray(msg.tool_calls)) {
+      for (const call of msg.tool_calls) {
+        chars += String(call?.function?.arguments ?? '').length;
+      }
     }
   }
   return chars;
@@ -366,6 +423,11 @@ function messagesTokens(messages, imageTokenEstimate) {
         } else if (IMAGE_TYPES.has(block.type)) {
           tokens += imageTokenEstimate;
         }
+      }
+    }
+    if (Array.isArray(msg.tool_calls)) {
+      for (const call of msg.tool_calls) {
+        tokens += Math.ceil(String(call?.function?.arguments ?? '').length / 4);
       }
     }
   }

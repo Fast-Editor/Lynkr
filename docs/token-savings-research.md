@@ -18,7 +18,9 @@ Companion code and measurements:
 Shipped: #1 stale-exchange pruning (includes #5 images and stale `tool_use`
 inputs), #4 in-flight coalescing, #6 delta encoding, #3 tool disclosure
 (provider-neutral retrieval plus an in-loop `tool_search`), and the #2
-`context_management` pass-through for the native Anthropic provider.
+`context_management` pass-through for the native Anthropic provider. Pruning
+handles both Anthropic `tool_result` blocks and OpenAI `role: "tool"`
+messages.
 
 All token-saving switches are now **on by default** except caveman
 (`CONTEXT_PRUNING_ENABLED`, `DELTA_TOOL_OUTPUT_ENABLED`,

@@ -84,6 +84,40 @@ test('keeps a stale result that matches the original task, stably', () => {
   assert.deepStrictEqual(texts(a).slice(0, 8), texts(b).slice(0, 8));
 });
 
+test('prunes OpenAI-shaped tool messages and tool_calls arguments', () => {
+  const big = 'build output line\n'.repeat(120);
+  const messages = [{ role: 'user', content: 'run it' }];
+  for (let i = 0; i < 8; i++) {
+    messages.push({
+      role: 'assistant',
+      content: '',
+      tool_calls: [
+        {
+          id: `call_${i}`,
+          type: 'function',
+          function: {
+            name: 'Bash',
+            arguments: JSON.stringify({ command: `make ${i}`, script: 'x'.repeat(800) }),
+          },
+        },
+      ],
+    });
+    messages.push({ role: 'tool', tool_call_id: `call_${i}`, content: big + i });
+  }
+
+  const { messages: out, stats } = pruneContextMessages(messages);
+  assert.ok(stats.resultsElided >= 1, 'no tool message elided');
+  assert.ok(stats.inputsElided >= 1, 'no tool_calls argument elided');
+
+  const toolMsgs = out.filter((m) => m.role === 'tool');
+  assert.ok(String(toolMsgs[0].content).startsWith('[tool result elided:'));
+  assert.ok(String(toolMsgs[7].content).includes('build output line'), 'recent result changed');
+
+  const calls = out.filter((m) => m.role === 'assistant').map((m) => m.tool_calls[0]);
+  assert.ok(calls[0].function.arguments.includes('[input elided:'), 'stale input kept');
+  assert.ok(calls[7].function.arguments.includes('x'.repeat(800)), 'recent input changed');
+});
+
 test('respects the size floor', () => {
   const messages = build(12);
   const { messages: out } = pruneContextMessages(messages, {
