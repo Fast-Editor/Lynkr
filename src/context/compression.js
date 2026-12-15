@@ -12,6 +12,7 @@
 const logger = require('../logger');
 const config = require('../config');
 const distill = require('./distill');
+const { withHistoryImages } = require('./history-images');
 
 // Lazy-loaded so requiring this module doesn't pull in the SQLite store
 let skillsCache = null;
@@ -216,17 +217,11 @@ function summarizeOldHistory(messages) {
     }
   }
 
-  if (!hasUserInput || !hasAssistantOutput) {
-    // Not enough content to summarize meaningfully
-    return null;
-  }
-
-  const summaryText = `[Earlier conversation summary: ${keyPoints.join(' | ')}]`;
-
-  return {
-    role: 'user',
-    content: summaryText
-  };
+  const summaryText = hasUserInput && hasAssistantOutput
+    ? `[Earlier conversation summary: ${keyPoints.join(' | ')}]`
+    : '';
+  const content = withHistoryImages(summaryText, messages);
+  return content ? { role: 'user', content } : null;
 }
 
 /**
