@@ -807,7 +807,7 @@ ATLASCLOUD_MODEL=qwen/qwen3.8-max
 ATLASCLOUD_ENDPOINT=https://api.atlascloud.ai/v1/chat/completions
 ```
 
-Get an API key from the [Atlas Cloud console](https://www.atlascloud.ai/console/api-keys). The endpoint is OpenAI-compatible, so Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
+Get an API key from the [Atlas Cloud console](https://www.atlascloud.ai/console/api-keys?utm_source=github&utm_medium=link&utm_campaign=Lynkr). The endpoint is OpenAI-compatible, so Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
 
 Atlas can also be selected per tier:
 
@@ -818,7 +818,7 @@ TIER_COMPLEX=atlas:qwen/qwen3.8-max
 TIER_REASONING=atlas:qwen/qwen3.8-max
 ```
 
-`ATLASCLOUD_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. Check the [live Atlas Cloud model catalog](https://www.atlascloud.ai/models) before selecting a different model; availability and pricing depend on that model.
+`ATLASCLOUD_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. Check the [live Atlas Cloud model catalog](https://www.atlascloud.ai/models?utm_source=github&utm_medium=link&utm_campaign=Lynkr) before selecting a different model; availability and pricing depend on that model.
 
 #### Behavior
 
