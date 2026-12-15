@@ -202,7 +202,7 @@ Detects the *shape* of a tool result and rewrites it to a compact, information-p
 | `dedup_log` | repetitive logs | Collapses consecutive duplicate lines |
 | `smart_truncate` | very long unmatched output | Keeps head + tail, drops the middle |
 
-Tool results with concrete record or correlation IDs or ServiceNow record timestamps are kept verbatim by RTK so the model can use those values in follow-up lookups.
+Tool results with concrete record or correlation IDs  record timestamps are kept verbatim by RTK so the model can use those values in follow-up lookups.
 
 **Tier-aware thresholds** — compression only kicks in above a size that scales with the routing tier, so cheap models get aggressive compression and reasoning models get the full picture:
 
