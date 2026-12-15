@@ -143,6 +143,48 @@ describe("RTK filters — dedup log", () => {
   });
 });
 
+describe("RTK filters — record correlation data", () => {
+  it("preserves record IDs and timestamps in a JSON result", () => {
+    const records = Array.from({ length: 60 }, (_, i) => ({
+      sys_id: i.toString(16).padStart(32, "0"),
+      sys_created_on: "2026-12-14 19:45:32",
+      state: "terminated",
+    }));
+    const text = JSON.stringify({ result: records });
+
+    const { out, res } = compressOne(text, "COMPLEX");
+    assert.strictEqual(out, text);
+    assert.strictEqual(res.compressed, 0);
+  });
+
+  it("preserves a request ID in JSON nested inside a tool output envelope", () => {
+    const text = JSON.stringify({
+      ok: true,
+      ocr_tail: [
+        JSON.stringify({ requestId: "8f2bd7bb-6fd5-4bd1-af9d-9f09bf186457" }),
+        ...Array.from({ length: 90 }, (_, i) => `Fixture row ${i} returned from the lookup.`),
+      ],
+    });
+
+    assert.strictEqual(compressOne(text, "COMPLEX").out, text);
+  });
+
+  it("preserves a record creation time in the middle of a terminal capture", () => {
+    const lines = Array.from({ length: 400 }, (_, i) => `Fixture terminal row ${i}`);
+    lines[180] = "sys_created_on=2026-12-14 19:45:32";
+    const text = lines.join("\n");
+
+    assert.strictEqual(compressOne(text, "COMPLEX").out, text);
+  });
+
+  it("still compresses noisy output that only mentions an identifier field name", () => {
+    const text = "Still waiting for trace_id from the fixture lookup.\n".repeat(90);
+    const { out, res } = compressOne(text, "COMPLEX");
+    assert.strictEqual(res.compressed, 1);
+    assert.ok(out.length < text.length);
+  });
+});
+
 describe("RTK filters — smart truncate", () => {
   it("keeps head and tail of very long unmatched output", () => {
     const lines = [];
@@ -169,6 +211,16 @@ describe("command-aware dispatch", () => {
     return { out: messages[1].content[0].content, res };
   }
   const patternCount = (name) => getMetrics().patterns[name]?.count || 0;
+
+  it("preserves a correlation ID in search results that would otherwise be capped", () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `server.log:${i + 1}:retrying request`);
+    lines[19] = "server.log:20:retrying request correlation_id=fixture-00042";
+    const text = lines.join("\n");
+
+    const { out, res } = compressWithCommand("rg -n 'retrying request' server.log", text);
+    assert.strictEqual(out, text);
+    assert.strictEqual(res.compressed, 0);
+  });
 
   // A table whose header is ambiguous to shape detection: only two known
   // column tokens ("CONTAINER ID", "IMAGE"), so the structure-anchored

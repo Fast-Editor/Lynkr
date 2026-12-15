@@ -1453,6 +1453,11 @@ const TIER_THRESHOLDS = {
   REASONING: Infinity, // Never compress
 };
 
+// Exact values tie records to logs and follow-up lookups. Match assignments
+// in plain terminal output, JSON, and JSON escaped inside a tool result.
+const RECORD_ID_FIELD = /\b(?:sys_id|(?:trace|span|request|correlation)[_-]?id)\b\\?["']?\s*[:=]\s*\\?["']?[a-z0-9][a-z0-9_-]{7,}/i;
+const RECORD_TIME_FIELD = /\bsys_(?:created|updated)_on\b\\?["']?\s*[:=]\s*\\?["']?\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/i;
+
 function runCompressors(list, text, opts) {
   for (const { name, fn } of list) {
     try {
@@ -1470,6 +1475,7 @@ function runCompressors(list, text, opts) {
 function tryCompress(text, tier, command) {
   const threshold = TIER_THRESHOLDS[tier] || TIER_THRESHOLDS.MEDIUM;
   if (text.length < threshold) return null;
+  if (RECORD_ID_FIELD.test(text) || RECORD_TIME_FIELD.test(text)) return null;
 
   // Command known → dispatch directly, no shape guessing. If the mapped
   // compressor declines (e.g. `docker ps` with 3 rows), only the generic
