@@ -21,6 +21,7 @@ const extractor = require("./extractor");
 const wiki = require("./wiki");
 const config = require("../config");
 const logger = require("../logger");
+const { withHistoryImages } = require("../context/history-images");
 
 const MAX_SCENARIO_POINTS = 12;
 const MAX_PERSONA_ITEMS = 5;
@@ -272,7 +273,7 @@ function distillMessages(messages, options = {}) {
     ) {
       return {
         messages: [
-          { role: "user", content: cached.distilledContent },
+          { role: "user", content: withHistoryImages(cached.distilledContent, messages.slice(0, cached.splitIdx)) },
           ...messages.slice(cached.splitIdx),
         ],
         applied: true,
@@ -301,13 +302,16 @@ function distillMessages(messages, options = {}) {
   if (persona) sections.push(`User profile: ${persona}`);
   if (scenario) sections.push(scenario);
 
+  const distilledText = sections.join("\n");
   const distilledBlock = {
     role: "user",
-    content: sections.join("\n"),
+    content: withHistoryImages(distilledText, oldMessages),
   };
 
   const originalChars = JSON.stringify(oldMessages).length;
-  const distilledChars = distilledBlock.content.length;
+  const distilledChars = typeof distilledBlock.content === "string"
+    ? distilledText.length
+    : JSON.stringify(distilledBlock.content).length;
 
   const stats = {
     droppedMessages: oldMessages.length,
@@ -328,7 +332,7 @@ function distillMessages(messages, options = {}) {
     frozenAtTurns: turnIndices.length,
     splitIdx,
     boundaryFp: _boundaryFingerprint(messages, splitIdx),
-    distilledContent: distilledBlock.content,
+    distilledContent: distilledText,
     stats,
   });
 

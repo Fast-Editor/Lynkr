@@ -685,4 +685,22 @@ describe("trimLoopMessages — the current task survives every trim", () => {
     // have been selected as "the task".
     assert.strictEqual(out[0].content, "refactor the parser module please");
   });
+
+  it("keeps screenshots from trimmed tool results with the current task", () => {
+    const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "AA==" } };
+    const capture = toolFrame(0);
+    capture[1].content[0].content = [image];
+    const messages = [
+      { role: "user", content: "Hi" },
+      { role: "assistant", content: "Hello" },
+      { role: "user", content: "Review the screenshot" },
+      ...capture,
+      ...Array.from({ length: 25 }, (_, i) => toolFrame(i + 1)).flat(),
+    ];
+    const out = trimLoopMessages(messages, 40);
+    assert.strictEqual(out.length, 40);
+    const parts = out.flatMap(message => message.content);
+    assert.deepStrictEqual(parts.filter(block => block?.type === "image"), [image]);
+    assert.ok(parts.some(block => block?.text === "Review the screenshot"));
+  });
 });
