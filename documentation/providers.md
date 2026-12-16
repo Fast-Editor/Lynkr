@@ -1006,6 +1006,44 @@ TIER_REASONING=standardcompute:moonshotai/kimi-k3
 
 ---
 
+### 8g. Atlara (OpenAI-Compatible)
+
+**Best for:** One key for open models (DeepSeek, GLM, Qwen) plus Claude, GPT and Gemini, through Lynkr's static or tier-based routing
+
+Atlara is a local-first, OpenAI-compatible AI API. The Atlara desktop app runs open models on your own computer, and the same API at `https://api.atlara.ai/v1` serves them in the cloud.
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=atlara
+ATLARA_API_KEY=your-atlara-api-key
+ATLARA_MODEL=DeepSeek-V4.1-Flash
+ATLARA_ENDPOINT=https://api.atlara.ai/v1/chat/completions
+```
+
+Create a key at [cloud.atlara.ai](https://cloud.atlara.ai) (docs: [cloud.atlara.ai/docs](https://cloud.atlara.ai/docs)). The endpoint is OpenAI-compatible, so Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
+
+Model ids are case-sensitive. Atlara can also be selected per tier:
+
+```env
+TIER_SIMPLE=atlara:DeepSeek-V4.1-Flash
+TIER_MEDIUM=atlara:qwen/qwen3.8-27b
+TIER_COMPLEX=atlara:GLM-5.3
+TIER_REASONING=atlara:sonnet-5.5
+```
+
+`ATLARA_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. The model list is at [atlara.ai/models](https://atlara.ai/models), or `GET https://api.atlara.ai/v1/models` with a key.
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Relays model reasoning as `reasoning_content`
+- Uses Bearer authentication and accepts a custom `ATLARA_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+
+---
+
 ### 9. LM Studio (Local with GUI)
 
 **Best for:** Local models with graphical interface
