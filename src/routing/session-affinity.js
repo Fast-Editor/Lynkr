@@ -54,6 +54,53 @@ function _evictIfNeeded() {
   if (oldest !== undefined) pins.delete(oldest);
 }
 
+// ---------------------------------------------------------------------------
+// Negative affinity ("avoid") — stuck-loop recovery.
+//
+// Dropping a pin when the stuck-loop detector trips is necessary but not
+// sufficient: the dropped pin makes the NEXT turn boundary re-route fresh,
+// but nothing stops fresh routing from re-selecting the very model that was
+// thrashing (the TIER_* config is deterministic). We record the stuck
+// tier/model here so the next fresh route can force a DIFFERENT model (see
+// _applyStuckAvoid in routing/index.js).
+//
+// Memory-only and short-lived by design: a stuck loop never survives a
+// proxy restart, and the record must not outlive the single recovery it
+// guards. TTL default 2 min, override LYNKR_STUCK_AVOID_TTL_MS. It is
+// consumed one-shot by the next fresh route, so it normally clears well
+// before the TTL.
+// ---------------------------------------------------------------------------
+/** @type {Map<string, {tier:string|null, model:string|null, ts:number}>} */
+const avoids = new Map();
+
+function _avoidTtlMs() {
+  const raw = Number(process.env.LYNKR_STUCK_AVOID_TTL_MS);
+  return Number.isFinite(raw) && raw > 0 ? raw : 2 * 60 * 1000;
+}
+
+/** Flag a tier/model as one to steer the next fresh route away from. */
+function recordAvoid(sessionId, { tier = null, model = null } = {}) {
+  if (!sessionId || (!tier && !model)) return;
+  avoids.set(sessionId, { tier, model, ts: Date.now() });
+}
+
+/** Read a session's avoid record, honoring TTL. Null when absent/expired. */
+function getAvoid(sessionId) {
+  if (!sessionId) return null;
+  const a = avoids.get(sessionId);
+  if (!a) return null;
+  if (Date.now() - a.ts > _avoidTtlMs()) {
+    avoids.delete(sessionId);
+    return null;
+  }
+  return a;
+}
+
+/** Drop a session's avoid record (one-shot consume). */
+function clearAvoid(sessionId) {
+  if (sessionId) avoids.delete(sessionId);
+}
+
 /**
  * True when the payload is MID tool exchange — the LAST message is
  * submitting tool_result blocks (or replaying a dangling tool_use). Those
@@ -233,11 +280,13 @@ function getCacheState(sessionId) {
 /** Test/maintenance helper — clear the in-memory Map only. */
 function _clear() {
   pins.clear();
+  avoids.clear();
 }
 
 /** Test helper — clear both memory and persistent store. */
 function _clearAll() {
   pins.clear();
+  avoids.clear();
   store._clear();
 }
 
@@ -283,6 +332,9 @@ module.exports = {
   shouldRepin,
   recordCacheUsage,
   getCacheState,
+  recordAvoid,
+  getAvoid,
+  clearAvoid,
   // legacy
   getPinned,
   setPinned,
