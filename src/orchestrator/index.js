@@ -1516,7 +1516,38 @@ async function runAgentLoop({
   // this request and keep the rest behind the internal tool_search tool.
   // Resolved in-loop below; the full catalog stays on _toolCatalog (an
   // underscored field, stripped before the request reaches any provider).
-  if (config.toolDisclosure?.enabled && Array.isArray(cleanPayload.tools)) {
+  //
+  // Streaming is now supported via SSE-transformer interception. On the
+  // streaming path the SSE transformer (sse-transformer.js) intercepts a
+  // tool_search-only turn at stream end, resolves it server-side, and
+  // continues the SAME client stream with the follow-up response — so the
+  // injected `tool_search` tool_use never reaches the client. The in-loop
+  // resolver below still handles the non-streaming JSON path. We therefore
+  // allow disclosure for streaming ONLY when the stream WILL actually be
+  // reshaped by the transformer (shouldTransform) AND the kill switch
+  // LYNKR_STREAM_TOOLSEARCH is not set to 'false'; a raw passthrough stream
+  // has no interception point, so disclosing there would leak tool_search.
+  const sseTransform = require("./sse-transformer");
+  // NOTE: cleanPayload.stream is false here — the sanitizer forces it off and
+  // runAgentLoop flips it to the real transform flag per-step LATER in the
+  // loop — so the client's streaming intent must come from
+  // options.clientWantsStream, not the payload. Only a request that WILL be
+  // reshaped by the SSE transformer has a tool_search interception point;
+  // disclose on that path only while the LYNKR_STREAM_TOOLSEARCH kill switch
+  // is on. All other requests (non-streaming, or streaming through the
+  // buffered-synthesis path) are resolved by the in-loop resolver below and so
+  // are always safe to disclose.
+  const _willTransformStream = sseTransform.shouldTransform(
+    options?.clientWantsStream,
+    cleanPayload._forceProvider || providerType
+  );
+  const _streamDiscloseOk =
+    !_willTransformStream || sseTransform.streamToolSearchEnabled();
+  if (
+    config.toolDisclosure?.enabled &&
+    _streamDiscloseOk &&
+    Array.isArray(cleanPayload.tools)
+  ) {
     try {
       if (cleanPayload.tools.length > (config.toolDisclosure.minTools ?? 8)) {
         const { applyInitialDisclosure } = require("../tools/tool-search-exec");
@@ -2279,6 +2310,41 @@ IMPORTANT TOOL USAGE RULES:
         const routingDecision = databricksResponse.routingDecision || {};
         const transformed = sseTransform.openaiToAnthropicSSE(databricksResponse.stream, {
           model: requestedModel,
+          // Progressive tool disclosure on the streaming path. When the turn
+          // is a tool_search-only call, resolve it server-side (load matching
+          // schemas, append the assistant tool_use + user tool_result turns)
+          // and return the upstream's follow-up stream so the transformer can
+          // continue the SAME client stream — the internal tool_search never
+          // leaks. Called directly, NOT through the in-flight coalescer, since
+          // a stream is single-consumer.
+          onToolSearch: async (searchCalls) => {
+            try {
+              // Honor the kill switch here too, so disabling
+              // LYNKR_STREAM_TOOLSEARCH stops interception even if a catalog
+              // slipped through from an earlier step.
+              if (!sseTransform.streamToolSearchEnabled()) return null;
+              if (!cleanPayload._toolCatalog) return null;
+              const toolSearchExec = require("../tools/tool-search-exec");
+              const normalized = searchCalls.map((c) => ({
+                id: c.id,
+                function: { name: c.name, arguments: c.args || "{}" },
+              }));
+              if (!toolSearchExec.canResolveAll(normalized, cleanPayload._toolCatalog)) return null;
+              toolSearchExec.resolve(
+                normalized,
+                cleanPayload.messages,
+                cleanPayload._toolCatalog,
+                { tools: cleanPayload.tools, topK: config.toolDisclosure?.topK }
+              );
+              cleanPayload.stream = true;
+              const contResp = await invokeModel(cleanPayload, invokeOpts);
+              if (contResp?.stream && contResp.ok !== false) return contResp.stream;
+              return null;
+            } catch (err) {
+              logger.warn({ err: err.message }, "[SSETransform] tool_search continuation failed");
+              return null;
+            }
+          },
           // Badge precedence: an explicit streamBadgeText (Anthropic router's
           // pre-computed intent badge) wins; otherwise build one from the
           // ACTUAL post-routing decision so OpenAI-surface live streams

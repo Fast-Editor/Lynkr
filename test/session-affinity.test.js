@@ -153,3 +153,53 @@ describe("session-affinity: shouldRepin (compaction detection)", () => {
     assert.deepStrictEqual(affinity.shouldRepin(null, { messages: [] }), { repin: true, reason: "no_pin" });
   });
 });
+
+describe("session-affinity: negative affinity (stuck-loop avoid)", () => {
+  beforeEach(() => {
+    delete process.env.LYNKR_STUCK_AVOID_TTL_MS;
+    affinity._clear();
+  });
+  after(() => {
+    delete process.env.LYNKR_STUCK_AVOID_TTL_MS;
+    affinity._clear();
+  });
+
+  it("records and reads back a tier/model to avoid", () => {
+    affinity.recordAvoid("s1", { tier: "SIMPLE", model: "cheap-model" });
+    assert.deepStrictEqual(
+      { tier: affinity.getAvoid("s1").tier, model: affinity.getAvoid("s1").model },
+      { tier: "SIMPLE", model: "cheap-model" }
+    );
+  });
+
+  it("returns null for an unknown session", () => {
+    assert.strictEqual(affinity.getAvoid("nope"), null);
+  });
+
+  it("ignores empty records (no tier and no model)", () => {
+    affinity.recordAvoid("s2", {});
+    assert.strictEqual(affinity.getAvoid("s2"), null);
+  });
+
+  it("clearAvoid consumes the record (one-shot)", () => {
+    affinity.recordAvoid("s3", { tier: "MEDIUM", model: "m" });
+    assert.ok(affinity.getAvoid("s3"));
+    affinity.clearAvoid("s3");
+    assert.strictEqual(affinity.getAvoid("s3"), null);
+  });
+
+  it("expires the record after the TTL", () => {
+    process.env.LYNKR_STUCK_AVOID_TTL_MS = "1";
+    affinity.recordAvoid("s4", { tier: "SIMPLE", model: "m" });
+    // Busy-wait past the 1ms TTL without a timer (keeps the test synchronous).
+    const start = Date.now();
+    while (Date.now() - start < 5) { /* spin */ }
+    assert.strictEqual(affinity.getAvoid("s4"), null);
+  });
+
+  it("_clear drops avoid records too", () => {
+    affinity.recordAvoid("s5", { tier: "SIMPLE", model: "m" });
+    affinity._clear();
+    assert.strictEqual(affinity.getAvoid("s5"), null);
+  });
+});
