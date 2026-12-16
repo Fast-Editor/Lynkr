@@ -9,6 +9,7 @@ const promptCache = require("../cache/prompt");
 const tokens = require("../utils/tokens");
 const systemPrompt = require("../prompts/system");
 const historyCompression = require("../context/compression");
+const { withHistoryImages } = require("../context/history-images");
 const tokenBudget = require("../context/budget");
 const { applyToonCompression } = require("../context/toon");
 const { applyGcfCompression } = require("../context/gcf");
@@ -56,6 +57,8 @@ function getDestinationUrl(providerType) {
       return config.openscale?.endpoint ?? 'https://api.openscale.so/v1/chat/completions';
     case 'standardcompute':
       return config.standardcompute?.endpoint ?? 'https://api.stdcmpt.com/v1/chat/completions';
+    case 'atlara':
+      return config.atlara?.endpoint ?? 'https://api.atlara.ai/v1/chat/completions';
     case 'llamacpp':
       return config.llamacpp?.endpoint ?? 'unknown';
     case 'lmstudio':
@@ -1229,7 +1232,7 @@ function sanitizePayload(payload) {
     } else {
       clean.tools = ensureAnthropicToolFormat(clean.tools);
     }
-  } else if (providerType === "azure-openai" || providerType === "openai" || providerType === "atlas" || providerType === "cheaperinference" || providerType === "atmorouter" || providerType === "runcrate" || providerType === "openscale" || providerType === "standardcompute") {
+  } else if (providerType === "azure-openai" || providerType === "openai" || providerType === "atlas" || providerType === "cheaperinference" || providerType === "atmorouter" || providerType === "runcrate" || providerType === "openscale" || providerType === "standardcompute" || providerType === "atlara") {
     // Azure OpenAI / OpenAI-compatible providers support tools — keep Anthropic format; the
     // client converts to Chat Completions / Responses format. Without this
     // branch the unknown-provider catch-all below deletes the tools.
@@ -3306,6 +3309,17 @@ function trimLoopMessages(messages, max) {
   const keepTail = max - head.length - 1;
   const tailStart = messages.length - keepTail;
   const taskMsg = taskIdx >= 2 && taskIdx < tailStart ? [messages[taskIdx]] : [];
+  const removed = messages.slice(head.length, tailStart).filter((_, i) => i + head.length !== taskIdx);
+  const images = withHistoryImages("", removed);
+  if (images) {
+    const task = taskMsg[0];
+    if (task) {
+      const parts = typeof task.content === "string" ? [{ type: "text", text: task.content }] : task.content;
+      taskMsg[0] = { ...task, content: [...images, ...parts] };
+    } else {
+      taskMsg.push({ role: "user", content: images });
+    }
+  }
   const trimmed = [...head, ...taskMsg, ...messages.slice(tailStart)];
   logger.debug(
     { trimmed: messages.length - trimmed.length, remaining: trimmed.length, taskKept: taskMsg.length > 0 || taskIdx >= tailStart || taskIdx < 2 },

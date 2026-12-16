@@ -113,10 +113,23 @@ function convertResponsesToChat(responsesRequest) {
         // Clean up message structure - only keep valid OpenAI Chat Completions fields
         let content = msg.content || null;
 
-        // Handle content that's an array of content parts (multimodal format)
-        // OpenAI accepts both: string OR array of {type, text/image_url}
-        // If it's an array with input_text/text types, extract the text
-        if (Array.isArray(content)) {
+        // Only flatten text-only input. Chat Completions expects image URLs
+        // in an object, while Responses carries the URL directly.
+        const hasImages = Array.isArray(content) &&
+          content.some(part => part?.type === 'input_image' || part?.type === 'image_url');
+        if (hasImages) {
+          content = content.map(part => {
+            if (part?.type === 'input_image' && typeof part.image_url === 'string') {
+              const image_url = { url: part.image_url };
+              if (part.detail) image_url.detail = part.detail;
+              return { type: 'image_url', image_url };
+            }
+            if (part?.type === 'input_text' || part?.type === 'output_text') {
+              return { type: 'text', text: part.text || part.input_text || '' };
+            }
+            return part;
+          });
+        } else if (Array.isArray(content)) {
           // Extract text from array of content parts
           const textParts = content
             // output_text is how prior ASSISTANT replies arrive in input[] —

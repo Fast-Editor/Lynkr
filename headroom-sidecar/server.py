@@ -63,16 +63,16 @@ try:
     except ImportError:
         HEADROOM_VERSION = "v0.20+"
 
+    # Importing compress() can succeed even when its native extension is missing.
+    import headroom._core
+
     HEADROOM_AVAILABLE = True
     logger.info(
         "Loaded upstream headroom %s with one-function compress() API",
         HEADROOM_VERSION,
     )
 except ImportError as e:
-    logger.warning(
-        "Upstream headroom package not available (%s). Falling back to basic compression.",
-        e,
-    )
+    logger.warning("Upstream Headroom compression unavailable: %s", e)
 
 # CCR store — in-memory cache so the model can retrieve the original
 # bytes for any chunk that was compressed away. Kept here (rather than
@@ -251,7 +251,7 @@ def _basic_compress(messages: List[Dict], tools: Optional[List]) -> Dict[str, An
 async def health_check():
     cleanup_expired_ccr()
     return {
-        "status": "healthy",
+        "status": "healthy" if HEADROOM_AVAILABLE else "degraded",
         "headroom_loaded": HEADROOM_AVAILABLE,
         "headroom_version": HEADROOM_VERSION,
         "ccr_enabled": config.ccr_enabled,
@@ -280,6 +280,34 @@ async def get_metrics():
     }
 
 
+def record_compression(tokens_before: int, tokens_after: int) -> None:
+    metrics["total_tokens_before"] += tokens_before
+    metrics["total_tokens_after"] += tokens_after
+    counter = "compressions_applied" if tokens_after < tokens_before else "compressions_skipped"
+    metrics[counter] += 1
+
+
+def uncompressed_response(
+    request: CompressRequest, tokens: int, start_time: float, reason: str
+) -> CompressResponse:
+    record_compression(tokens, tokens)
+    return CompressResponse(
+        messages=request.messages,
+        tools=request.tools,
+        compressed=False,
+        stats={
+            "skipped": True,
+            "reason": reason,
+            "tokens_before": tokens,
+            "tokens_after": tokens,
+            "tokens_saved": 0,
+            "savings_percent": 0,
+            "transforms_applied": [],
+            "latency_ms": round((time.time() - start_time) * 1000, 1),
+        },
+    )
+
+
 @app.post("/compress", response_model=CompressResponse)
 async def compress_messages(request: CompressRequest):
     start_time = time.time()
@@ -287,24 +315,18 @@ async def compress_messages(request: CompressRequest):
 
     try:
         tokens_before = estimate_tokens(request.messages)
-        metrics["total_tokens_before"] += tokens_before
-
         if tokens_before < config.smart_crusher_min_tokens:
-            metrics["compressions_skipped"] += 1
-            return CompressResponse(
-                messages=request.messages,
-                tools=request.tools,
-                compressed=False,
-                stats={
-                    "skipped": True,
-                    "reason": f"Below threshold ({tokens_before} < {config.smart_crusher_min_tokens})",
-                    "tokens_before": tokens_before,
-                    "tokens_after": tokens_before,
-                    "tokens_saved": 0,
-                    "savings_percent": 0,
-                    "transforms_applied": [],
-                    "latency_ms": round((time.time() - start_time) * 1000, 1),
-                },
+            return uncompressed_response(
+                request,
+                tokens_before,
+                start_time,
+                f"Below threshold ({tokens_before} < {config.smart_crusher_min_tokens})",
+            )
+
+        if _compress_fn is not None and not HEADROOM_AVAILABLE:
+            metrics["errors"] += 1
+            return uncompressed_response(
+                request, tokens_before, start_time, "Headroom native extension unavailable"
             )
 
         # Preferred path: delegate to upstream headroom.compress()
@@ -325,8 +347,21 @@ async def compress_messages(request: CompressRequest):
                 if upstream_after is None:
                     upstream_after = estimate_tokens(compressed_messages)
 
-                metrics["total_tokens_after"] += upstream_after
-                metrics["compressions_applied"] += 1
+                # Some Headroom versions catch failures and return zeroed counts.
+                if upstream_before <= 0 or upstream_after <= 0:
+                    metrics["errors"] += 1
+                    logger.warning("Headroom returned invalid token counts for a nonempty request")
+                    return uncompressed_response(
+                        request,
+                        tokens_before,
+                        start_time,
+                        "Headroom returned invalid token counts",
+                    )
+
+                upstream_after = min(upstream_after, upstream_before)
+                tokens_saved = upstream_before - upstream_after
+                savings_ratio = tokens_saved / upstream_before
+                compressed = tokens_saved > 0
 
                 transforms = getattr(result, "transforms_applied", []) or []
                 # transforms_applied may contain strings or objects with .name
@@ -335,25 +370,23 @@ async def compress_messages(request: CompressRequest):
                     for t in transforms
                 ]
 
-                return CompressResponse(
-                    messages=compressed_messages,
+                response = CompressResponse(
+                    messages=compressed_messages if compressed else request.messages,
                     tools=request.tools,
-                    compressed=upstream_after < upstream_before,
+                    compressed=compressed,
                     stats={
                         "tokens_before": upstream_before,
                         "tokens_after": upstream_after,
-                        "tokens_saved": upstream_before - upstream_after,
-                        "savings_percent": round(
-                            (1 - upstream_after / upstream_before) * 100, 1
-                        )
-                        if upstream_before > 0
-                        else 0,
-                        "compression_ratio": getattr(result, "compression_ratio", 0.0),
+                        "tokens_saved": tokens_saved,
+                        "savings_percent": round(savings_ratio * 100, 1),
+                        "compression_ratio": savings_ratio,
                         "transforms_applied": transforms_named,
                         "latency_ms": round((time.time() - start_time) * 1000, 1),
                         "headroom_version": HEADROOM_VERSION,
                     },
                 )
+                record_compression(upstream_before, upstream_after)
+                return response
             except Exception as e:
                 logger.warning(
                     "headroom.compress() failed, falling back to basic: %s", e
@@ -361,14 +394,10 @@ async def compress_messages(request: CompressRequest):
 
         # Fallback path: byte-level CCR-style compression
         result = _basic_compress(request.messages, request.tools)
-        metrics["total_tokens_after"] += result["stats"]["tokens_after"]
-        if result["compressed"]:
-            metrics["compressions_applied"] += 1
-        else:
-            metrics["compressions_skipped"] += 1
-
         result["stats"]["latency_ms"] = round((time.time() - start_time) * 1000, 1)
-        return CompressResponse(**result)
+        response = CompressResponse(**result)
+        record_compression(response.stats["tokens_before"], response.stats["tokens_after"])
+        return response
 
     except Exception as e:
         metrics["errors"] += 1

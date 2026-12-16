@@ -7,6 +7,10 @@ const { describe, it, beforeEach } = require('node:test');
 const { toolsDeclined, forwardToolChoice } = require('../src/clients/databricks');
 const { sanitizePayload } = require('../src/orchestrator/index');
 const openrouterUtils = require('../src/clients/openrouter-utils');
+const { convertResponsesToChat } = require('../src/clients/responses-format');
+const { convertOpenAIToAnthropic } = require('../src/clients/openai-format');
+const { compressMessages } = require('../src/headroom/client');
+const config = require('../src/config');
 
 describe('issue #114: toolsDeclined / forwardToolChoice', () => {
   it('detects declined choice in string and object forms', () => {
@@ -64,6 +68,25 @@ describe('issue #114: azure-anthropic substitution becomes an error', () => {
 });
 
 describe('issue #115: attachment conversion', () => {
+  it('keeps URL and inline images in a Responses API message with text', () => {
+    const images = ['https://example.com/fixture.png', 'data:image/png;base64,AA=='];
+    const chat = convertResponsesToChat({
+      input: [{
+        role: 'user',
+        content: [
+          { type: 'input_text', text: 'Compare these images.' },
+          ...images.map(image_url => ({ type: 'input_image', image_url })),
+        ],
+      }],
+    });
+    const normalized = convertOpenAIToAnthropic(chat);
+    const [upstream] = openrouterUtils.convertAnthropicMessagesToOpenRouter(normalized.messages);
+    assert.deepStrictEqual(upstream.content, [
+      { type: 'text', text: 'Compare these images.' },
+      ...images.map(url => ({ type: 'image_url', image_url: { url } })),
+    ]);
+  });
+
   it('image blocks (url + base64) convert to image_url parts', () => {
     const out = openrouterUtils.convertAnthropicMessagesToOpenRouter([
       { role: 'user', content: [{ type: 'image', source: { type: 'url', url: 'https://example.com/cat.png' } }] },
@@ -94,4 +117,31 @@ describe('issue #115: attachment conversion', () => {
     ]);
     assert.ok(out.length === 1);
   });
+});
+
+it('keeps the original prompt when Headroom drops a screenshot', async (t) => {
+  const previousConfig = config.headroom;
+  config.headroom = { ...previousConfig, enabled: true, minTokens: 0 };
+  t.after(() => { config.headroom = previousConfig; });
+
+  const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } };
+  const messages = [{ role: 'user', content: [{ type: 'text', text: 'Inspect the image' }, image] }];
+  const shortened = { type: 'text', text: 'Inspect' };
+  const retained = [{ role: 'user', content: [shortened, image] }];
+
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
+    compressed: true,
+    messages: [{ role: 'user', content: [shortened] }],
+    tools: [],
+  })));
+  const dropped = await compressMessages(messages);
+  assert.strictEqual(dropped.compressed, false);
+  assert.deepStrictEqual(dropped.messages, messages);
+
+  fetch.mock.mockImplementation(async () => new Response(JSON.stringify({
+    compressed: true, messages: retained, tools: [],
+  })));
+  const compressed = await compressMessages(messages);
+  assert.strictEqual(compressed.compressed, true);
+  assert.deepStrictEqual(compressed.messages, retained);
 });

@@ -186,6 +186,19 @@ async function getConfiguredProviders() {
     });
   }
 
+  // Check Atlara (OpenAI-compatible Chat Completions)
+  if (config.atlara?.apiKey) {
+    providers.push({
+      name: "atlara",
+      type: "atlara",
+      baseUrl: config.atlara.endpoint || "https://api.atlara.ai/v1/chat/completions",
+      enabled: true,
+      models: [
+        { id: config.atlara.model || "DeepSeek-V4.1-Flash", name: "Configured Model" },
+      ]
+    });
+  }
+
   // Check OpenRouter
   if (config.openrouter?.apiKey) {
     providers.push({

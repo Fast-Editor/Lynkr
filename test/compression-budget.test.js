@@ -109,3 +109,19 @@ test('the recent window never starts with an orphaned tool_result', () => {
   const hasToolResult = out.some((m) => Array.isArray(m?.content) && m.content.some((b) => b?.type === 'tool_result' && b.tool_use_id === 'tu_1'));
   assert.ok(hasToolUse && hasToolResult, 'tool exchange pair preserved intact');
 });
+
+test('older pasted images and tool screenshots survive history compression', () => {
+  const uploaded = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } };
+  const screenshot = { type: 'image', source: { type: 'url', url: 'https://example.com/fixture.png' } };
+  const messages = [
+    { role: 'user', content: [{ type: 'text', text: 'Keep this image' }, uploaded] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'capture_1', name: 'capture', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'capture_1', content: [screenshot] }] },
+    ...conversation(20),
+  ];
+
+  const compressed = compressHistory(messages, { keepRecentTurns: 10, enabled: true, summarizeOlder: true });
+  const retainedImages = compressed.flatMap(message => message.content).filter(block => block?.type === 'image');
+  assert.deepEqual(retainedImages, [uploaded, screenshot]);
+  assert.equal(compressed.length, 11);
+});
