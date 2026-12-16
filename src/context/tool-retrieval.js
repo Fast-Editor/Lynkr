@@ -151,7 +151,6 @@ function selectTools(tools, query, options = {}) {
     return { selected: list.slice(), scores: [], fallback: true };
   }
 
-  const byName = new Map(list.map((tool) => [toolName(tool).toLowerCase(), tool]));
   const picked = new Map();
 
   // Core tools first, in catalog order, so the prefix is deterministic.
