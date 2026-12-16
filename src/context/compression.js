@@ -48,6 +48,10 @@ function compressHistory(messages, options = {}) {
     // of budget were available — ~50k tokens of context thrown away, giving
     // the model amnesia about its own recent edits.
     budgetTokens: options.budgetTokens ?? null,
+    // Delta-encode repeated tool output inside the recent window. The base is
+    // the text actually sent on an earlier turn (not the raw original), so a
+    // previously compressed result can never make a delta unreadable.
+    deltaEnabled: options.deltaEnabled ?? config.deltaToolOutput?.enabled === true,
   };
 
   if (!opts.enabled) {
@@ -119,8 +123,26 @@ function compressHistory(messages, options = {}) {
     }
   }
 
-  // Add recent messages (may compress tool results but keep content)
-  const recentCompressed = recentMessages.map(msg => compressToolResults(msg));
+  // Add recent messages (may compress tool results but keep content).
+  // Delta encoding needs the tool_use inputs (for the target key) and the
+  // text actually sent per target, both maintained across the recent window.
+  const targetByToolUseId = new Map();
+  for (const msg of messages) {
+    if (!Array.isArray(msg.content)) continue;
+    for (const block of msg.content) {
+      if (block?.type === 'tool_use' && block.id) {
+        targetByToolUseId.set(block.id, toolTargetKey(block));
+      }
+    }
+  }
+  const sentByTarget = new Map();
+  const recentCompressed = recentMessages.map((msg) =>
+    compressToolResults(msg, {
+      deltaEnabled: opts.deltaEnabled,
+      targetByToolUseId,
+      sentByTarget,
+    })
+  );
 
   const finalMessages = [...compressed, ...recentCompressed];
 
@@ -299,15 +321,34 @@ function compressMessage(message) {
 }
 
 /**
+ * Stable identity of a tool call's target, for delta matching: the same
+ * command/file/url across turns means the outputs are comparable.
+ */
+function toolTargetKey(block) {
+  const input = block?.input || {};
+  const ident =
+    input.command ?? input.file_path ?? input.path ?? input.url ?? input.pattern ?? input.query;
+  if (ident !== undefined && ident !== null) {
+    return `${block.name || 'tool'}:${String(ident)}`;
+  }
+  return `${block.name || 'tool'}:${JSON.stringify(input).slice(0, 120)}`;
+}
+
+/**
  * Compress tool results in a message while keeping other content
  *
  * Tool results can be very large. This compresses them while
  * keeping user and assistant text intact.
  *
  * @param {Object} message - Message to process
+ * @param {Object} [options]
+ * @param {boolean} [options.deltaEnabled] - Delta-encode against the previous
+ *   sent result for the same tool target.
+ * @param {Map<string,string>} [options.targetByToolUseId] - tool_use id -> target key
+ * @param {Map<string,string>} [options.sentByTarget] - target key -> text sent
  * @returns {Object} Message with compressed tool results
  */
-function compressToolResults(message) {
+function compressToolResults(message, options = {}) {
   if (!message) return message;
 
   const compressed = {
@@ -320,7 +361,14 @@ function compressToolResults(message) {
     compressed.content = message.content.map(block => {
       // Compress tool_result blocks
       if (block.type === 'tool_result') {
-        return compressToolResultBlock(block);
+        const target = options.targetByToolUseId?.get(block.tool_use_id);
+        const previousResult =
+          options.deltaEnabled && target ? options.sentByTarget?.get(target) : undefined;
+        const out = compressToolResultBlock(block, { previousResult });
+        if (options.deltaEnabled && target && typeof out.content === 'string') {
+          options.sentByTarget.set(target, out.content);
+        }
+        return out;
       }
       // Keep other blocks as-is
       return block;
