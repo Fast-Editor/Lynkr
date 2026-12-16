@@ -105,6 +105,22 @@ describe("Distiller freeze (Phase 5 — cache-aware routing)", () => {
     assert.strictEqual(next.messages[0].content, frozenContent);
   });
 
+  it("uses the current attachments when reusing a frozen text summary", () => {
+    const sessionId = "freeze-images";
+    const first = conversation(12);
+    const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "AA==" } };
+    first[2].content = [{ type: "text", text: first[2].content }, image];
+    const distilled = distiller.distillMessages(first, { sessionId });
+    assert.deepStrictEqual(distilled.messages[0].content.at(-1), image);
+
+    const next = [...first, ...turn("Another question", "Another answer")];
+    const replacement = { ...image, source: { ...image.source, data: "AQ==" } };
+    next[2] = { ...next[2], content: [next[2].content[0], replacement] };
+    const reused = distiller.distillMessages(next, { sessionId });
+    assert.strictEqual(reused.stats.fromFrozenCache, true);
+    assert.deepStrictEqual(reused.messages[0].content.at(-1), replacement);
+  });
+
   it("re-distills after K more user turns (default 5)", () => {
     const sessionId = "freeze-refresh";
     const first = distiller.distillMessages(conversation(12), { sessionId });

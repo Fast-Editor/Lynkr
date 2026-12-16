@@ -5,8 +5,10 @@
  * Provides message compression, CCR retrieval, and metrics collection.
  */
 
+const { isDeepStrictEqual } = require("node:util");
 const logger = require("../logger");
 const config = require("../config");
+const { historyImages } = require("../context/history-images");
 
 // Metrics tracking
 const metrics = {
@@ -164,6 +166,18 @@ async function compressMessages(messages, tools = [], options = {}) {
     }
 
     const result = await response.json();
+
+    const images = historyImages(messages);
+    if (result.compressed && images.length && !isDeepStrictEqual(images, historyImages(result.messages ?? []))) {
+      metrics.skippedCompressions++;
+      logger.debug("Headroom changed image attachments, using original messages");
+      return {
+        messages,
+        tools,
+        compressed: false,
+        stats: { skipped: true, reason: "Image attachments changed" },
+      };
+    }
 
     // Update metrics
     if (result.compressed) {

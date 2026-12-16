@@ -158,6 +158,17 @@ const PROVIDERS = {
     ],
     defaultModel: 'StandardCompute',
   },
+  atlara: {
+    label: 'Atlara (OpenAI-compatible)',
+    local: false,
+    creds: [
+      { key: 'ATLARA_API_KEY', label: 'Atlara API key', secret: true },
+    ],
+    extras: [
+      { key: 'ATLARA_ENDPOINT', label: 'Chat Completions endpoint', default: 'https://api.atlara.ai/v1/chat/completions' },
+    ],
+    defaultModel: 'DeepSeek-V4.1-Flash',
+  },
   openrouter: {
     label: 'OpenRouter (100+ models, one key)',
     local: false,
@@ -261,7 +272,7 @@ const PROVIDERS = {
 
 const PROVIDER_ORDER = [
   'ollama', 'llamacpp', 'lmstudio',
-  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'openrouter', 'edenai',
+  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'openrouter', 'edenai',
   'databricks', 'bedrock', 'vertex', 'zai', 'moonshot', 'baidu', 'fireworks', 'orcarouter',
 ];
 const TIERS = ['SIMPLE', 'MEDIUM', 'COMPLEX', 'REASONING'];
