@@ -1115,48 +1115,13 @@ function sanitizePayload(payload) {
   } else {
     delete clean.system;
   }
-  // Anthropic-native context editing (`clear_tool_uses`/`clear_thinking`):
-  // forward the client's config to the native Anthropic API, which performs
-  // the clearing server-side and handles cache invalidation. Other providers
-  // do not understand the field, so keep dropping it there. The matching
-  // `anthropic-beta: context-management-2025-06-27` header is forwarded
-  // verbatim by the Anthropic client (databricks.js), so nothing is added here.
-  const forwardsContextManagement = providerType === "azure-anthropic";
-  DROP_KEYS.forEach((key) => {
-    if (key === "context_management" && forwardsContextManagement) return;
-    delete clean[key];
-  });
+  DROP_KEYS.forEach((key) => delete clean[key]);
 
   // Conditionally keep or strip the `thinking` parameter based on provider
   const { getThinkingBehavior } = require("../clients/provider-capabilities");
   const thinkingBehavior = getThinkingBehavior(providerType, clean.model);
   if (clean.thinking && thinkingBehavior !== "native") {
     delete clean.thinking;
-  }
-
-  // Cap extended-thinking budgets: thinking tokens are billed as output, and
-  // clients (e.g. Claude Code) often attach very large budgets to every
-  // request. Only ever lowers a budget, and keeps it below max_tokens.
-  const thinkingCap = config.thinkingBudgetCap;
-  if (
-    clean.thinking &&
-    typeof clean.thinking === "object" &&
-    clean.thinking.type === "enabled" &&
-    Number.isFinite(thinkingCap) &&
-    thinkingCap > 0
-  ) {
-    const budget = Number(clean.thinking.budget_tokens);
-    if (Number.isFinite(budget) && budget > thinkingCap) {
-      const room = Number(clean.max_tokens) - 1024;
-      const capped = Math.max(
-        1024,
-        Math.min(thinkingCap, Number.isFinite(room) && room > 0 ? room : thinkingCap)
-      );
-      if (capped < budget) {
-        clean.thinking = { ...clean.thinking, budget_tokens: capped };
-        logger.debug({ from: budget, to: capped }, "Capped thinking budget");
-      }
-    }
   }
 
   if (Array.isArray(clean.tools) && clean.tools.length === 0) {
@@ -1511,30 +1476,6 @@ async function runAgentLoop({
   const { createTimer } = require("../utils/perf-timer");
   const agentTimer = createTimer("agentLoop");
   const settings = resolveLoopOptions(options);
-
-  // Progressive tool disclosure (opt-in): send only the tools relevant to
-  // this request and keep the rest behind the internal tool_search tool.
-  // Resolved in-loop below; the full catalog stays on _toolCatalog (an
-  // underscored field, stripped before the request reaches any provider).
-  if (config.toolDisclosure?.enabled && Array.isArray(cleanPayload.tools)) {
-    try {
-      if (cleanPayload.tools.length > (config.toolDisclosure.minTools ?? 8)) {
-        const { applyInitialDisclosure } = require("../tools/tool-search-exec");
-        const disclosed = applyInitialDisclosure(cleanPayload, {
-          topK: config.toolDisclosure.topK,
-          coreTools: config.toolDisclosure.coreTools,
-        });
-        if (disclosed) {
-          logger.debug(
-            { sessionId: session?.id ?? null, ...disclosed },
-            "Progressive tool disclosure applied"
-          );
-        }
-      }
-    } catch (err) {
-      logger.warn({ err, sessionId: session?.id ?? null }, "Tool disclosure failed, sending full catalog");
-    }
-  }
   // Initialize audit logger (no-op if disabled)
   const auditLogger = createAuditLogger(config.audit);
   const start = Date.now();
@@ -2044,33 +1985,6 @@ IMPORTANT TOOL USAGE RULES:
     compressToolResults(cleanPayload.messages, { tier: "COMPLEX" });
   }
 
-  // Stale tool-exchange pruning (opt-in): elide old tool payloads behind tee
-  // references after compression, keeping the recent window verbatim. Same
-  // client-profile veto as compression: app harnesses whose tool results ARE
-  // the data must stay intact.
-  if (config.contextPruning?.enabled && toolResultCompressionAllowed(cleanPayload)) {
-    try {
-      const { pruneContextMessages } = require("../context/context-pruning");
-      const { teeStore } = require("../context/tool-result-compressor");
-      const pruned = pruneContextMessages(cleanPayload.messages, {
-        keepRecentToolResults: config.contextPruning.keepRecent,
-        minElideChars: config.contextPruning.minElideChars,
-        bucketResults: config.contextPruning.bucketResults,
-        elideToolUseInputs: config.contextPruning.elideToolUseInputs,
-        keepRelevantResults: config.contextPruning.keepRelevantResults,
-        onElide: (content) =>
-          teeStore(typeof content === "string" ? content : JSON.stringify(content)),
-      });
-      cleanPayload.messages = pruned.messages;
-      logger.debug(
-        { sessionId: session?.id ?? null, ...pruned.stats },
-        "Context pruning applied"
-      );
-    } catch (err) {
-      logger.warn({ err, sessionId: session?.id ?? null }, "Context pruning failed, continuing");
-    }
-  }
-
   // MCP-aware tool dedup: drop built-in tools superseded by present MCP tools
   // (e.g. WebSearch/WebFetch when Exa/Tavily MCP is available). Always on.
   const { applyToolDedup } = require("../context/tool-dedup");
@@ -2132,22 +2046,7 @@ IMPORTANT TOOL USAGE RULES:
     delete cleanPayload._forceProvider;
   }
   try {
-    // In-flight coalescing: identical concurrent provider calls (retries,
-    // duplicate tabs, reconnects) share one completion. The key includes the
-    // auth identity so tenants never share a response, and streaming requests
-    // are skipped because a stream can only be consumed once.
-    if (config.inFlightCoalescing?.enabled !== false && !cleanPayload.stream) {
-      const { getInFlightCoalescer, canonicalKey } = require("../cache/in-flight");
-      const key = canonicalKey(cleanPayload, {
-        forceProvider: invokeOpts.forceProvider ?? null,
-        auth: headers?.authorization || headers?.Authorization || null,
-      });
-      databricksResponse = await getInFlightCoalescer().run(key, () =>
-        invokeModel(cleanPayload, invokeOpts)
-      );
-    } else {
-      databricksResponse = await invokeModel(cleanPayload, invokeOpts);
-    }
+    databricksResponse = await invokeModel(cleanPayload, invokeOpts);
     if (agentTimer) agentTimer.mark("invokeModel");
   } catch (modelError) {
     const isConnectionError = modelError.cause?.code === 'ECONNREFUSED'
@@ -2510,26 +2409,6 @@ IMPORTANT TOOL USAGE RULES:
     }
 
     if (toolCalls.length > 0) {
-      // Internal tool_search calls: Lynkr loads the matching schemas and
-      // continues the loop; the client never sees the exchange.
-      if (cleanPayload._toolCatalog) {
-        const toolSearchExec = require("../tools/tool-search-exec");
-        if (toolSearchExec.canResolveAll(toolCalls, cleanPayload._toolCatalog)) {
-          const resolved = toolSearchExec.resolve(
-            toolCalls,
-            cleanPayload.messages,
-            cleanPayload._toolCatalog,
-            { tools: cleanPayload.tools, topK: config.toolDisclosure?.topK }
-          );
-          logger.info(
-            { sessionId: session?.id ?? null, loaded: resolved.loaded },
-            "Resolved tool_search internally"
-          );
-          steps++;
-          continue;
-        }
-      }
-
       // Auto-resolve web_search/web_fetch server-side, but ONLY for clients
       // src/routing/client-profiles.js's detectClient() didn't recognize —
       // i.e. we have no signal the caller can fulfill these itself. Known

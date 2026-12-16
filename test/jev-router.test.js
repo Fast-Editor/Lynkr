@@ -142,11 +142,7 @@ describe('evaluateJev', () => {
     const saved = process.env.TYPESAFE_API_KEY;
     delete process.env.TYPESAFE_API_KEY;
     try {
-      // No key and no injected transport: never calls out.
-      assert.strictEqual(await jev.evaluateJev({}, {}), null);
-      // An injected fetch owns transport and auth (test/custom-client seam).
-      const stubbed = await jev.evaluateJev({}, { fetchFn: okFetch(TIER_ANSWERS) });
-      assert.strictEqual(stubbed.tier, 'COMPLEX');
+      assert.strictEqual(await jev.evaluateJev({}, { fetchFn: okFetch(TIER_ANSWERS) }), null);
     } finally {
       if (saved !== undefined) process.env.TYPESAFE_API_KEY = saved;
     }

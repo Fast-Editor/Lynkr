@@ -12,9 +12,6 @@ Lynkr reduces tokens sent to the model through multiple independent mechanisms. 
 |---|---|---|
 | **TOON JSON compression** | **87.6%** | Large grep/file-read tool result (60-item array) |
 | **Tool-result compression (RTK)** | up to **87.6%** | grep/test/git/lint/build/log/JSON tool output |
-| **Stale tool-exchange pruning** | **71.6%** latest payload, **41.3%** cumulative | Long agent sessions (synthetic 12-turn transcript) |
-| **Delta tool output** | **71.3%** | Repeated test/lint output for the same target |
-| **Progressive tool disclosure** | **82.9%** of schema tokens | 60-tool catalog |
 | **Semantic cache** | **100% on hit, 171ms** | Paraphrased repeat query |
 | History compression | up to 80% | Long multi-turn sessions |
 
@@ -216,7 +213,7 @@ Detects the *shape* of a tool result and rewrites it to a compact, information-p
 
 **Lossless recovery (tee):** the full original is stashed for 5 minutes and a pointer (`[full: tee_…]`) is appended to the compressed result. The model — or you — can fetch the original via `GET /tee/:id` if the detail is actually needed.
 
-Always on by default; `TOOL_RESULT_COMPRESSION_ENABLED=false` disables it. Metrics: `GET /metrics/tool-compression` (includes `overallSavingsPercent` across all scanned results).
+Always on (no configuration). Metrics: `GET /metrics/tool-compression`.
 
 #### 7b. TOON compression (binary JSON encoding)
 
@@ -251,92 +248,6 @@ TOON_LOG_STATS=true      # log per-call compression stats
 HEADROOM_ENABLED=true
 # See headroom.md for full configuration reference
 ```
-
----
-
-### Phase 9: Stale Tool-Exchange Pruning (default on)
-
-**Problem:** Every turn resends the whole conversation. Old tool results, screenshots and `Write` payloads keep costing tokens long after they mattered, even after Phase 7 compressed them.
-
-**Solution:** rewrite the outgoing message list so old, large tool payloads become one-line placeholders. Pairing stays valid, error results and the last N exchanges stay verbatim, and full originals remain reachable through the `tee` store.
-
-What is elided:
-- old tool results above a size floor, and images inside them
-- exact-duplicate outputs (pointer to the first intact occurrence)
-- large string values inside stale `tool_use` inputs (ids, names, keys and paths survive)
-- optionally old assistant prose (off by default)
-
-The frontier is **bucketed** (advances every N results) and relevance is scored against the original task, never the latest message, so the pruned prefix is byte-identical between advances and provider prompt caches are not invalidated.
-
-```bash
-CONTEXT_PRUNING_ENABLED=true        # default on; false disables
-CONTEXT_PRUNING_KEEP_RECENT=4       # most recent tool results kept verbatim
-CONTEXT_PRUNING_MIN_CHARS=1200      # floor before an old result is elided
-CONTEXT_PRUNING_BUCKET=4           # frontier advance cadence; 0 = sliding window (not recommended)
-CONTEXT_PRUNING_ELIDE_INPUTS=true   # elide stale tool_use input strings
-CONTEXT_PRUNING_KEEP_RELEVANT=0     # keep up to N stale results matching the original task
-```
-
-Measured on a synthetic 12-turn agent transcript: **34,808 → 9,869 tokens (71.6%)** on the latest payload and **41.3% cumulative** billed input across the session. Tool inputs add **58.2%** on a transcript of repeated `Write` calls.
-
----
-
-### Phase 10: Delta Tool Output (default on)
-
-**Problem:** Edit/test loops resend almost the same test log, `tsc` output or grep result every turn.
-
-**Solution:** `distill.deltaRender` already existed but no caller supplied `previousResult`. Lynkr now tracks the text actually sent per tool target (same command/file/URL) and sends only the changed lines on the next run. The base is the text the model really saw, so a previously truncated result can never make a delta unreadable.
-
-```bash
-DELTA_TOOL_OUTPUT_ENABLED=true   # default on; false disables
-```
-
-Measured: 5 repeated jest runs **6,935 → 1,988 chars (71.3%)**.
-
----
-
-### Phase 11: Progressive Tool Disclosure (default on)
-
-**Problem:** Every tool schema is resent every turn, and selection accuracy degrades past 30–50 tools.
-
-**Solution:** send core tools plus the top-k BM25 matches for the request; keep the rest behind an internal `tool_search` tool. When the model calls `tool_search`, Lynkr loads the matching schemas and continues the loop without involving the client. Falls back to the full catalog on an empty or unmatched query.
-
-```bash
-TOOL_DISCLOSURE_ENABLED=true              # default on; false disables
-TOOL_DISCLOSURE_TOP_K=5                   # retrieved tools in addition to core
-TOOL_DISCLOSURE_MIN_TOOLS=8               # only disclose above this tool count
-TOOL_DISCLOSURE_CORE_TOOLS=Read,Write,Edit,Bash,Grep,Glob
-```
-
-Measured on a 60-tool catalog: **4,730 → 807 schema tokens (82.9%)**.
-
----
-
-### Phase 12: In-Flight Request Coalescing (default on)
-
-**Problem:** The semantic cache only helps after a response is stored. Two identical requests overlapping in time (retries, duplicate tabs, reconnects) both pay.
-
-**Solution:** single-flight map around the provider call. Identical concurrent requests share one completion. Keys are canonical and include the auth identity, so tenants never share a response; streaming requests are skipped; failures settle all waiters and allow a retry.
-
-```bash
-IN_FLIGHT_COALESCING_ENABLED=true   # default on; false disables
-```
-
-Measured: 10 concurrent identical requests → **1 provider call**.
-
----
-
-### Phase 13: Thinking Budget Cap (output tokens)
-
-**Problem:** Thinking tokens are billed as output, and clients such as Claude Code attach very large budgets (31,999) to every request.
-
-**Solution:** cap a client-provided `thinking.budget_tokens`. It only lowers a budget, never raises it, and keeps it below `max_tokens`.
-
-```bash
-THINKING_MAX_BUDGET_TOKENS=8192   # 0 disables the cap
-```
-
-Other output-token levers are client-side: calibrate `max_tokens` to observed P99 output, use stop sequences and assistant prefill, prefer structured output, and log `stop_reason: max_tokens` truncations.
 
 ---
 

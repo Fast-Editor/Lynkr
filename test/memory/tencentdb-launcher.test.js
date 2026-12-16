@@ -36,10 +36,10 @@ describe("TencentDB Memory Launcher", () => {
   });
 
   describe("config defaults", () => {
-    it("is disabled by default (opt-in via TENCENTDB_MEMORY_ENABLED)", () => {
+    it("is enabled by default", () => {
       delete process.env.TENCENTDB_MEMORY_ENABLED;
       const config = require("../../src/config");
-      assert.strictEqual(config.tencentdbMemory.enabled, false);
+      assert.strictEqual(config.tencentdbMemory.enabled, true);
     });
 
     it("enables via TENCENTDB_MEMORY_ENABLED=true", () => {

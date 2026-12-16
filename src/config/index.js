@@ -865,38 +865,6 @@ var config = {
   toolResultCompression: {
     enabled: process.env.TOOL_RESULT_COMPRESSION_ENABLED !== "false",
   },
-  // Thinking tokens are billed as output. Clients often attach very large
-  // budgets to every request; cap them (only ever lowers a budget, and keeps
-  // it below max_tokens). Set 0 to disable the cap.
-  thinkingBudgetCap: Number.parseInt(process.env.THINKING_MAX_BUDGET_TOKENS ?? "8192", 10),
-  contextPruning: {
-    // On by default (set CONTEXT_PRUNING_ENABLED=false to disable). The pass is
-    // bounded: recent results, errors and the message structure are kept.
-    enabled: process.env.CONTEXT_PRUNING_ENABLED !== "false",
-    keepRecent: Number.parseInt(process.env.CONTEXT_PRUNING_KEEP_RECENT ?? "4", 10),
-    minElideChars: Number.parseInt(process.env.CONTEXT_PRUNING_MIN_CHARS ?? "1200", 10),
-    bucketResults: Number.parseInt(process.env.CONTEXT_PRUNING_BUCKET ?? "4", 10),
-    elideToolUseInputs: process.env.CONTEXT_PRUNING_ELIDE_INPUTS !== "false",
-    keepRelevantResults: Number.parseInt(process.env.CONTEXT_PRUNING_KEEP_RELEVANT ?? "0", 10),
-  },
-  inFlightCoalescing: {
-    // Safe by default: identical concurrent requests share one completion.
-    enabled: process.env.IN_FLIGHT_COALESCING_ENABLED !== "false",
-  },
-  deltaToolOutput: {
-    // On by default (set DELTA_TOOL_OUTPUT_ENABLED=false to disable).
-    enabled: process.env.DELTA_TOOL_OUTPUT_ENABLED !== "false",
-  },
-  toolDisclosure: {
-    // On by default (set TOOL_DISCLOSURE_ENABLED=false to disable).
-    enabled: process.env.TOOL_DISCLOSURE_ENABLED !== "false",
-    topK: Number.parseInt(process.env.TOOL_DISCLOSURE_TOP_K ?? "5", 10),
-    minTools: Number.parseInt(process.env.TOOL_DISCLOSURE_MIN_TOOLS ?? "8", 10),
-    coreTools: (process.env.TOOL_DISCLOSURE_CORE_TOOLS ?? "Read,Write,Edit,Bash,Grep,Glob")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean),
-  },
   caveman: {
     enabled: cavemanEnabled,
     level: cavemanLevel,

@@ -43,24 +43,15 @@ function teeGet(id) {
 // ── Metrics ──────────────────────────────────────────────────────────
 
 const metrics = {
-  // Every tool_result scanned, compressed or not.
   totalToolResults: 0,
-  // Of those, how many were compressed.
   compressed: 0,
-  // Tokens of the compressed results, before and after.
   tokensOriginal: 0,
   tokensAfter: 0,
-  // Tokens of every scanned result, so the overall ratio has a denominator.
-  tokensScanned: 0,
   patterns: {},
 };
 
-function recordScan(originalLen) {
-  metrics.totalToolResults++;
-  metrics.tokensScanned += Math.ceil(originalLen / 4);
-}
-
 function recordMetric(pattern, originalLen, compressedLen) {
+  metrics.totalToolResults++;
   metrics.compressed++;
   metrics.tokensOriginal += Math.ceil(originalLen / 4);
   metrics.tokensAfter += Math.ceil(compressedLen / 4);
@@ -76,17 +67,10 @@ function recordMetric(pattern, originalLen, compressedLen) {
 }
 
 function getMetrics() {
-  const tokensSaved = metrics.tokensOriginal - metrics.tokensAfter;
   return {
     ...metrics,
-    tokensSaved,
-    // Ratio over compressed blocks only (kept for compatibility).
     savingsPercent: metrics.tokensOriginal > 0
       ? Math.round((1 - metrics.tokensAfter / metrics.tokensOriginal) * 100)
-      : 0,
-    // Ratio over every scanned result: the number that reflects the request.
-    overallSavingsPercent: metrics.tokensScanned > 0
-      ? Math.round((tokensSaved / metrics.tokensScanned) * 100)
       : 0,
     topSavings: Object.entries(metrics.patterns)
       .map(([pattern, data]) => ({ pattern, ...data }))
@@ -1530,8 +1514,8 @@ function compressToolResults(messages, options = {}) {
       if (block.type !== "tool_result") continue;
       if (typeof block.content !== "string") continue;
 
+      metrics.totalToolResults++;
       const original = block.content;
-      recordScan(original.length);
 
       const result = tryCompress(original, tier, commandByToolUse.get(block.tool_use_id));
       if (result) {
@@ -1566,7 +1550,6 @@ function compressToolResults(messages, options = {}) {
 
 module.exports = {
   compressToolResults,
-  teeStore,
   teeGet,
   getMetrics,
 };
