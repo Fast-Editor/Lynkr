@@ -100,6 +100,7 @@ function _enabledProviders() {
   if (config.standardcompute?.apiKey) out.push('standardcompute');
   if (config.atlara?.apiKey) out.push('atlara');
   if (config.bf16?.apiKey) out.push('bf16');
+  if (config.hopscotch?.apiKey) out.push('hopscotch');
   if (config.azureOpenAI?.endpoint && config.azureOpenAI?.apiKey) out.push('azure-openai');
   if (config.orcarouter?.apiKey) out.push('orcarouter');
   if (config.ollama?.endpoint) out.push('ollama');
@@ -152,6 +153,7 @@ function getBestCloudProvider() {
   if (config.standardcompute?.apiKey) return 'standardcompute';
   if (config.atlara?.apiKey) return 'atlara';
   if (config.bf16?.apiKey) return 'bf16';
+  if (config.hopscotch?.apiKey) return 'hopscotch';
   if (config.azureOpenAI?.endpoint && config.azureOpenAI?.apiKey) return 'azure-openai';
   if (config.orcarouter?.apiKey) return 'orcarouter';
 

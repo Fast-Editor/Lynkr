@@ -2199,6 +2199,72 @@ async function invokeBF16(body) {
   return response;
 }
 
+async function invokeHopscotch(body) {
+  if (!config.hopscotch?.apiKey) {
+    throw new Error("Hopscotch API key is not configured.");
+  }
+
+  const {
+    convertAnthropicToolsToOpenRouter,
+    convertAnthropicMessagesToOpenRouter
+  } = require("./openrouter-utils");
+
+  const endpoint = config.hopscotch.endpoint || "https://api.hopscotchlabs.ai/v1/chat/completions";
+  const headers = {
+    "Authorization": `Bearer ${config.hopscotch.apiKey}`,
+    "Content-Type": "application/json",
+  };
+
+  const messages = convertAnthropicMessagesToOpenRouter(body.messages || []);
+  if (body.system) {
+    messages.unshift({ role: "system", content: body.system });
+  }
+
+  const hopscotchBody = {
+    model: body._suggestionModeModel || body._tierModel || config.hopscotch.model || "z-ai/glm-5.3",
+    messages,
+    temperature: body.temperature ?? 0.7,
+    max_tokens: body.max_tokens ?? 16384,
+    top_p: body.top_p ?? 1.0,
+    stream: body.stream ?? false,
+  };
+
+  const toolsToSend = Array.isArray(body.tools) ? body.tools : [];
+
+  if (toolsToSend.length > 0) {
+    hopscotchBody.tools = convertAnthropicToolsToOpenRouter(toolsToSend);
+    hopscotchBody.parallel_tool_calls = false;
+    hopscotchBody.tool_choice = forwardToolChoice(body);
+  }
+
+  logger.debug({
+    endpoint,
+    model: hopscotchBody.model,
+    hasTools: !!hopscotchBody.tools,
+    toolCount: hopscotchBody.tools?.length || 0,
+    temperature: hopscotchBody.temperature,
+    max_tokens: hopscotchBody.max_tokens,
+  }, "=== HOPSCOTCH REQUEST ===");
+
+  // Chat completions are billable POSTs, so Hopscotch requests are never
+  // replayed automatically (same policy as invokeAtmoRouter). A 429 is thrown
+  // so invokeModel's caller can escalate to a different provider/tier.
+  const response = await performJsonRequest(endpoint, {
+    headers,
+    body: hopscotchBody,
+    maxRetriesOverride: 0,
+    retryableStatusesOverride: [],
+  }, "Hopscotch");
+
+  if (!response.ok && response.status === 429) {
+    const err = new Error(`Hopscotch rate-limited: ${String(response.json?.error?.message || '').slice(0, 120)}`);
+    err.status = 429;
+    throw err;
+  }
+
+  return response;
+}
+
 async function invokeLlamaCpp(body, _incomingHeaders = {}) {
   if (!config.llamacpp?.endpoint) {
     throw new Error("llama.cpp endpoint is not configured.");
@@ -4233,6 +4299,7 @@ const PROVIDER_INVOKERS = {
   standardcompute: invokeStandardCompute,
   atlara: invokeAtlara,
   bf16: invokeBF16,
+  hopscotch: invokeHopscotch,
   llamacpp: invokeLlamaCpp,
   lmstudio: invokeLMStudio,
   bedrock: invokeBedrock,
@@ -5175,6 +5242,7 @@ module.exports = {
   invokeStandardCompute,
   invokeAtlara,
   invokeBF16,
+  invokeHopscotch,
   invokeOrcaRouter,
   invokeCursor,
   PROVIDER_INVOKERS,

@@ -1080,6 +1080,46 @@ TIER_REASONING=bf16:moonshotai/kimi-k3.1-pro-uncensored
 
 ---
 
+### 8i. Hopscotch (OpenAI-Compatible)
+
+**Use for:** One key for GLM, Gemini, Kimi, Claude and other models through Lynkr's static or tier-based routing
+
+Hopscotch is an OpenAI-compatible LLM router at `https://api.hopscotchlabs.ai/v1`. Model ids are pinned as `provider/model` (for example `z-ai/glm-5.3` or `google-aistudio/gemini-4-neon`); a bare id is rejected.
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=hopscotch
+HOPSCOTCH_API_KEY=your-hopscotch-api-key
+HOPSCOTCH_MODEL=z-ai/glm-5.3
+HOPSCOTCH_ENDPOINT=https://api.hopscotchlabs.ai/v1/chat/completions
+```
+
+Create a key at [hopscotchlabs.ai/keys](https://platform.hopscotchlabs.ai/keys) (docs: [docs.hopscotchlabs.ai](https://docs.hopscotchlabs.ai/integrations/overview)). The endpoint is OpenAI-compatible, so Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
+
+Hopscotch can also be selected per tier:
+
+```env
+TIER_SIMPLE=hopscotch:google-aistudio/gemini-4-neon
+TIER_MEDIUM=hopscotch:z-ai/glm-5.3
+TIER_COMPLEX=hopscotch:z-ai/glm-5.3
+TIER_REASONING=hopscotch:z-ai/glm-5.3
+```
+
+`HOPSCOTCH_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. The model list is at `GET https://api.hopscotchlabs.ai/v1/models` with a key.
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Relays model reasoning as `reasoning_content`
+- Uses Bearer authentication and accepts a custom `HOPSCOTCH_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+- Lynkr always sends `temperature`, which Claude 5.5 ids on Hopscotch reject; use GLM, Gemini or another model for Lynkr tiers
+- Has no embeddings endpoint; configure embeddings with another provider
+
+---
+
 ### 9. LM Studio (Local with GUI)
 
 **Best for:** Local models with graphical interface
