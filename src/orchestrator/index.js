@@ -10,6 +10,7 @@ const tokens = require("../utils/tokens");
 const systemPrompt = require("../prompts/system");
 const historyCompression = require("../context/compression");
 const { withHistoryImages } = require("../context/history-images");
+const { shouldInjectToolUsageRules, TOOL_USAGE_RULES } = require("../context/tool-usage-rules");
 const tokenBudget = require("../context/budget");
 const { applyToonCompression } = require("../context/toon");
 const { applyGcfCompression } = require("../context/gcf");
@@ -1842,17 +1843,9 @@ async function runAgentLoop({
     // Inject tool termination instructions for non-Claude models — only when tools
     // are actually in the request. Injecting when there are no tools confuses models
     // like MiniMax into hallucinating tool_use blocks spontaneously.
-    if (steps === 1 && hasRequestTools && providerType !== 'databricks' && providerType !== 'azure-anthropic') {
-      const toolTerminationInstruction = `
-
-IMPORTANT TOOL USAGE RULES:
-- After receiving tool results, you MUST provide a text response summarizing the results for the user.
-- Do NOT call the same tool repeatedly with the same or similar parameters.
-- If a tool returns results, use those results to answer the user's question.
-- If a tool fails or returns unexpected results, explain this to the user instead of retrying.
-- Maximum 2-3 tool calls per user request. After that, provide your best answer based on available information.
-`;
-      cleanPayload.system = (cleanPayload.system || '') + toolTerminationInstruction;
+    // TOOL_USAGE_RULES_ENABLED=false turns this off for agentic clients.
+    if (shouldInjectToolUsageRules({ steps, hasRequestTools, providerType })) {
+      cleanPayload.system = (cleanPayload.system || '') + TOOL_USAGE_RULES;
       logger.debug({ sessionId: session?.id ?? null }, 'Tool termination instructions injected for non-Claude model');
     }
 
