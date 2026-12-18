@@ -199,6 +199,19 @@ async function getConfiguredProviders() {
     });
   }
 
+  // Check bf16.ai (OpenAI-compatible Chat Completions)
+  if (config.bf16?.apiKey) {
+    providers.push({
+      name: "bf16",
+      type: "bf16",
+      baseUrl: config.bf16.endpoint || "https://api.bf16.ai/v1/chat/completions",
+      enabled: true,
+      models: [
+        { id: config.bf16.model || "bf16/auto", name: "Configured Model" },
+      ]
+    });
+  }
+
   // Check OpenRouter
   if (config.openrouter?.apiKey) {
     providers.push({

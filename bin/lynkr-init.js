@@ -169,6 +169,17 @@ const PROVIDERS = {
     ],
     defaultModel: 'DeepSeek-V4.1-Flash',
   },
+  bf16: {
+    label: 'bf16.ai (OpenAI-compatible)',
+    local: false,
+    creds: [
+      { key: 'BF16_API_KEY', label: 'bf16.ai API key', secret: true },
+    ],
+    extras: [
+      { key: 'BF16_ENDPOINT', label: 'Chat Completions endpoint', default: 'https://api.bf16.ai/v1/chat/completions' },
+    ],
+    defaultModel: 'bf16/auto',
+  },
   openrouter: {
     label: 'OpenRouter (100+ models, one key)',
     local: false,
@@ -272,7 +283,7 @@ const PROVIDERS = {
 
 const PROVIDER_ORDER = [
   'ollama', 'llamacpp', 'lmstudio',
-  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'openrouter', 'edenai',
+  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'openrouter', 'edenai',
   'databricks', 'bedrock', 'vertex', 'zai', 'moonshot', 'baidu', 'fireworks', 'orcarouter',
 ];
 const TIERS = ['SIMPLE', 'MEDIUM', 'COMPLEX', 'REASONING'];
