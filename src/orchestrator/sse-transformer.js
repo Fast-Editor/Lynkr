@@ -46,6 +46,7 @@ const DEFAULT_OPENAI_SSE_PROVIDERS = [
   "openscale",
   "standardcompute",
   "atlara",
+  "bf16",
   "azure-openai",
   "openrouter",
   "databricks",
