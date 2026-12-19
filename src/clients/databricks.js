@@ -2133,6 +2133,72 @@ async function invokeAtlara(body) {
   return response;
 }
 
+async function invokeBF16(body) {
+  if (!config.bf16?.apiKey) {
+    throw new Error("bf16.ai API key is not configured.");
+  }
+
+  const {
+    convertAnthropicToolsToOpenRouter,
+    convertAnthropicMessagesToOpenRouter
+  } = require("./openrouter-utils");
+
+  const endpoint = config.bf16.endpoint || "https://api.bf16.ai/v1/chat/completions";
+  const headers = {
+    "Authorization": `Bearer ${config.bf16.apiKey}`,
+    "Content-Type": "application/json",
+  };
+
+  const messages = convertAnthropicMessagesToOpenRouter(body.messages || []);
+  if (body.system) {
+    messages.unshift({ role: "system", content: body.system });
+  }
+
+  const bf16Body = {
+    model: body._suggestionModeModel || body._tierModel || config.bf16.model || "bf16/auto",
+    messages,
+    temperature: body.temperature ?? 0.7,
+    max_tokens: body.max_tokens ?? 16384,
+    top_p: body.top_p ?? 1.0,
+    stream: body.stream ?? false,
+  };
+
+  const toolsToSend = Array.isArray(body.tools) ? body.tools : [];
+
+  if (toolsToSend.length > 0) {
+    bf16Body.tools = convertAnthropicToolsToOpenRouter(toolsToSend);
+    bf16Body.parallel_tool_calls = false;
+    bf16Body.tool_choice = forwardToolChoice(body);
+  }
+
+  logger.debug({
+    endpoint,
+    model: bf16Body.model,
+    hasTools: !!bf16Body.tools,
+    toolCount: bf16Body.tools?.length || 0,
+    temperature: bf16Body.temperature,
+    max_tokens: bf16Body.max_tokens,
+  }, "=== BF16 REQUEST ===");
+
+  // Chat completions are billable POSTs, so bf16.ai requests are never
+  // replayed automatically (same policy as invokeAtmoRouter). A 429 is thrown
+  // so invokeModel's caller can escalate to a different provider/tier.
+  const response = await performJsonRequest(endpoint, {
+    headers,
+    body: bf16Body,
+    maxRetriesOverride: 0,
+    retryableStatusesOverride: [],
+  }, "bf16.ai");
+
+  if (!response.ok && response.status === 429) {
+    const err = new Error(`bf16.ai rate-limited: ${String(response.json?.error?.message || '').slice(0, 120)}`);
+    err.status = 429;
+    throw err;
+  }
+
+  return response;
+}
+
 async function invokeLlamaCpp(body, _incomingHeaders = {}) {
   if (!config.llamacpp?.endpoint) {
     throw new Error("llama.cpp endpoint is not configured.");
@@ -4166,6 +4232,7 @@ const PROVIDER_INVOKERS = {
   openscale: invokeOpenScale,
   standardcompute: invokeStandardCompute,
   atlara: invokeAtlara,
+  bf16: invokeBF16,
   llamacpp: invokeLlamaCpp,
   lmstudio: invokeLMStudio,
   bedrock: invokeBedrock,
@@ -5107,6 +5174,7 @@ module.exports = {
   invokeOpenScale,
   invokeStandardCompute,
   invokeAtlara,
+  invokeBF16,
   invokeOrcaRouter,
   invokeCursor,
   PROVIDER_INVOKERS,

@@ -1044,6 +1044,42 @@ TIER_REASONING=atlara:sonnet-5.5
 
 ---
 
+### 8h. bf16.ai (OpenAI-Compatible)
+
+**Best for:** One OpenAI-compatible key for smart routing (`bf16/auto`, `bf16/auto:coding`, `bf16/auto:fast`, `bf16/auto:reasoning`) and pinned open-weight models (DeepSeek, Qwen, GLM, Kimi), through Lynkr's static or tier-based routing
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=bf16
+BF16_API_KEY=your-bf16-api-key
+BF16_MODEL=bf16/auto
+BF16_ENDPOINT=https://api.bf16.ai/v1/chat/completions
+```
+
+Create a key at [bf16.ai](https://bf16.ai) (docs: [bf16.ai/docs](https://bf16.ai/docs)). `https://api.bf16.ai/v1` exposes an OpenAI-compatible Chat Completions endpoint (as well as `/v1/messages`); Lynkr routes through Chat Completions, converting Anthropic messages and tools to Chat Completions requests and transforming streamed OpenAI SSE events back to Anthropic events.
+
+The default model `bf16/auto` selects a model automatically; use `bf16/auto:coding`, `bf16/auto:fast`, or `bf16/auto:reasoning` for workload-specific routing, or pin any model id directly. bf16.ai can also be selected per tier:
+
+```env
+TIER_SIMPLE=bf16:qwen/qwen4-35b-a3b-uncensored
+TIER_MEDIUM=bf16:deepseek/deepseek-v4.1-flash-uncensored
+TIER_COMPLEX=bf16:bf16/auto:coding
+TIER_REASONING=bf16:moonshotai/kimi-k3.1-pro-uncensored
+```
+
+`BF16_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. Additional pinned ids include `deepseek/deepseek-v4.1-flash-uncensored-fast`, `zai-org/glm-5.3-flash-uncensored`, and `zai-org/glm-5.3-uncensored`. The live catalog is public at [bf16.ai/models](https://bf16.ai/models) or `GET https://api.bf16.ai/v1/models`.
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Relays model reasoning as `reasoning_content`
+- Uses Bearer authentication and accepts a custom `BF16_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+
+---
+
 ### 9. LM Studio (Local with GUI)
 
 **Best for:** Local models with graphical interface
