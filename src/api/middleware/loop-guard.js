@@ -26,6 +26,18 @@ const logger = require("../../logger");
 function _countToolResults(messages) {
   let n = 0;
   for (const m of messages) {
+    // OpenAI / Chat-Completions shape: each tool result is its OWN message with
+    // role:"tool" (legacy "function") and a STRING content — there is no
+    // content[] array of {type:"tool_result"} blocks to scan. Count these
+    // directly before the array check below, otherwise m.content is a string,
+    // the `continue` skips it, and every such result counts as zero. That made
+    // the tool-turn cap silently inert for OpenAI-surface clients (opencode et
+    // al.) — exactly the clients most prone to the runaway tool loops this
+    // breaker exists to stop.
+    if (m?.role === "tool" || m?.role === "function") {
+      n++;
+      continue;
+    }
     if (!Array.isArray(m?.content)) continue;
     for (const block of m.content) {
       if (block?.type === "tool_result") n++;

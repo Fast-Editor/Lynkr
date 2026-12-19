@@ -45,6 +45,8 @@ const DEFAULT_OPENAI_SSE_PROVIDERS = [
   "runcrate",
   "openscale",
   "standardcompute",
+  "atlara",
+  "bf16",
   "azure-openai",
   "openrouter",
   "databricks",
@@ -96,6 +98,16 @@ function shouldTransform(clientWantsStream, provider) {
   if (process.env.LYNKR_STREAM_TRANSFORM === "false") return false;
   if (clientWantsStream !== true) return false;
   return _transformProviders().has(provider);
+}
+
+// Streaming tool_search interception (item 1B). Default ON; kill switch
+// LYNKR_STREAM_TOOLSEARCH=false. Mirrors the LYNKR_STREAM_TRANSFORM kill
+// switch — reverting behavior via env + restart beats reverting code during
+// an incident, and a stream can't be retried past the first byte. When off,
+// progressive tool disclosure is also suppressed on the transform path (see
+// runAgentLoop) so an unresolved tool_search can never leak to the client.
+function streamToolSearchEnabled() {
+  return process.env.LYNKR_STREAM_TOOLSEARCH !== "false";
 }
 
 function _sse(event, data) {
@@ -292,8 +304,28 @@ async function* _openaiToAnthropicEvents(upstream, opts = {}) {
     toolAcc.clear();
   };
 
+  // Continuation loop: on a tool_search-only turn the interception block below
+  // resolves it server-side and re-enters with the upstream's follow-up
+  // response, streaming it on the SAME client connection. Persistent state
+  // (started/messageId/model/nextIndex/textIndex/thinkingIndex/stats) is
+  // declared ONCE above and survives across passes, so the client sees exactly
+  // one message_start and monotonically increasing block indices. Per-pass
+  // state is reset at the top of each iteration.
+  const MAX_CONTINUATIONS = (() => {
+    const n = Number.parseInt(process.env.LYNKR_STREAM_TOOLSEARCH_MAX, 10);
+    return Number.isNaN(n) ? 3 : Math.max(1, n);
+  })();
+  let continuations = 0;
+  let currentUpstream = upstream;
+
+  for (;;) {
+  finishReason = null;
+  toolAcc.clear();
+  _inThink = false;
+  _tagTail = "";
+
   try {
-    for await (const payload of _sseDataLines(upstream)) {
+    for await (const payload of _sseDataLines(currentUpstream)) {
       if (payload === "[DONE]") break;
 
       let chunk;
@@ -427,6 +459,43 @@ async function* _openaiToAnthropicEvents(upstream, opts = {}) {
     return;
   }
 
+  // INTERCEPTION — progressive tool disclosure on the streaming path. If the
+  // whole turn is tool_search call(s), hand them to opts.onToolSearch, which
+  // resolves them server-side and returns the upstream's follow-up stream. We
+  // then re-enter the loop WITHOUT flushing or finalizing, so the internal
+  // tool_search tool_use never reaches the client. Bounded by
+  // MAX_CONTINUATIONS so a model that loops search→search can't stream
+  // forever; on the cap (or any failure) we fall through to flush so the
+  // client stream stays well-formed.
+  const accs = [...toolAcc.values()];
+  const allToolSearch =
+    accs.length > 0 &&
+    accs.every((t) => String(t.name || "").toLowerCase() === "tool_search");
+  if (allToolSearch && typeof opts.onToolSearch === "function" && continuations < MAX_CONTINUATIONS) {
+    const searchCalls = accs.map((t, i) => ({
+      id: t.id || `toolu_search_${i}`,
+      name: t.name,
+      args: t.args || "{}",
+    }));
+    continuations++;
+    let next = null;
+    try {
+      next = await opts.onToolSearch(searchCalls);
+    } catch (err) {
+      logger.warn({ err: err.message }, "[SSETransform] tool_search continuation threw");
+      next = null;
+    }
+    if (next) {
+      currentUpstream = next;
+      continue; // re-enter the loop: do NOT flush, do NOT finalize
+    }
+    logger.warn(
+      { continuations, max: MAX_CONTINUATIONS },
+      "[SSETransform] tool_search continuation produced no stream — flushing tool_use as last resort"
+    );
+    // fall through to flush
+  }
+
   yield* flushToolBlocks();
 
   const stopReason = _mapFinishReason(finishReason);
@@ -454,6 +523,8 @@ async function* _openaiToAnthropicEvents(upstream, opts = {}) {
     },
   });
   yield _sse("message_stop", { type: "message_stop" });
+  break;
+  }
 
   if (opts.onClose) { try { opts.onClose(stats); } catch { /* non-fatal */ } }
 }
@@ -588,6 +659,7 @@ function anthropicToOpenaiSSE(upstream, opts = {}) {
 
 module.exports = {
   shouldTransform,
+  streamToolSearchEnabled,
   openaiToAnthropicSSE,
   anthropicToOpenaiSSE,
   // Exported for unit tests.

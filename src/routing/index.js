@@ -98,6 +98,8 @@ function _enabledProviders() {
   if (config.runcrate?.apiKey) out.push('runcrate');
   if (config.openscale?.apiKey) out.push('openscale');
   if (config.standardcompute?.apiKey) out.push('standardcompute');
+  if (config.atlara?.apiKey) out.push('atlara');
+  if (config.bf16?.apiKey) out.push('bf16');
   if (config.azureOpenAI?.endpoint && config.azureOpenAI?.apiKey) out.push('azure-openai');
   if (config.orcarouter?.apiKey) out.push('orcarouter');
   if (config.ollama?.endpoint) out.push('ollama');
@@ -148,6 +150,8 @@ function getBestCloudProvider() {
   if (config.runcrate?.apiKey) return 'runcrate';
   if (config.openscale?.apiKey) return 'openscale';
   if (config.standardcompute?.apiKey) return 'standardcompute';
+  if (config.atlara?.apiKey) return 'atlara';
+  if (config.bf16?.apiKey) return 'bf16';
   if (config.azureOpenAI?.endpoint && config.azureOpenAI?.apiKey) return 'azure-openai';
   if (config.orcarouter?.apiKey) return 'orcarouter';
 
@@ -397,6 +401,79 @@ function _pinToDecision(pin, { reason, risk }) {
 }
 
 /**
+ * Stuck-loop recovery, boundary half. When a session had its pin dropped for
+ * thrashing (stuck-detector), session-affinity holds a short-lived "avoid"
+ * record for the stuck tier/model. This runs on the fresh (no_pin) route that
+ * follows and, if fresh routing landed back on the same model, deterministically
+ * forces a DIFFERENT one by walking the tier ladder — preferring escalation (a
+ * cheap model stuck in a loop should move up), falling back to a distinct lower
+ * tier when already at the top.
+ *
+ * Safe w.r.t. tool-call id linkage: this only runs at a no_pin boundary — a
+ * fresh turn with no mid-exchange tool_use/tool_result pair to break. The
+ * record is consumed one-shot so a single stuck episode forces at most one
+ * change. If every configured tier maps to the same model (degenerate
+ * single-model deployment) no change is possible and the loop-guard tool-turn
+ * cap is the remaining backstop.
+ *
+ * @param {string} sessionId
+ * @param {object} fresh - decision from _determineProviderSmartInner
+ * @returns {object} possibly-rewritten decision
+ */
+function _applyStuckAvoid(sessionId, fresh) {
+  const avoid = sessionAffinity.getAvoid(sessionId);
+  if (!avoid) return fresh;
+  // One-shot consume regardless of outcome.
+  sessionAffinity.clearAvoid(sessionId);
+  const avoidedModel = avoid.model;
+  if (!avoidedModel || fresh?.model !== avoidedModel) {
+    // Fresh routing already moved off the stuck model — nothing to force.
+    return fresh;
+  }
+  try {
+    const selector = getModelTierSelector();
+    const freshTier = fresh.tier;
+    const startIdx = TIER_ORDER.indexOf(freshTier);
+    // Try more-capable tiers first, then less-capable, skipping any that map
+    // back to the thrashing model.
+    const order = [];
+    for (let i = (startIdx >= 0 ? startIdx + 1 : 0); i < TIER_ORDER.length; i++) order.push(TIER_ORDER[i]);
+    for (let i = (startIdx >= 0 ? startIdx - 1 : TIER_ORDER.length - 1); i >= 0; i--) order.push(TIER_ORDER[i]);
+    for (const tier of order) {
+      let alt;
+      try { alt = selector.selectModel(tier, null); } catch { continue; }
+      if (alt?.model && alt.model !== avoidedModel) {
+        logger.warn({
+          sessionId,
+          fromTier: freshTier,
+          toTier: tier,
+          fromModel: avoidedModel,
+          toModel: alt.model,
+        }, '[Routing] Stuck-loop recovery — forcing model change off thrashing model');
+        return {
+          ...fresh,
+          provider: alt.provider,
+          model: alt.model,
+          tier,
+          pinned: false,
+          switch_reason: 'stuck_loop_forced_change',
+          escalation_source: 'stuck_loop',
+          escalations: [
+            ...(Array.isArray(fresh.escalations) ? fresh.escalations : []),
+            { source: 'stuck_loop', fromTier: freshTier, toTier: tier, fromModel: avoidedModel, toModel: alt.model },
+          ],
+        };
+      }
+    }
+    logger.info({ sessionId, avoidedModel, freshTier },
+      '[Routing] Stuck-loop recovery — no distinct tier model available, leaving fresh decision (loop-guard remains the backstop)');
+  } catch (err) {
+    logger.debug({ err: err?.message, sessionId }, '[Routing] Stuck-loop forced change failed — using fresh decision');
+  }
+  return fresh;
+}
+
+/**
  * Provider routing with cache-aware session pinning.
  *
  * Fast path: when a session has a pin and the cheap guards pass, we skip
@@ -420,7 +497,11 @@ async function determineProviderSmart(payload, options = {}) {
   if (pinCheck.reason === 'bypass' || pinCheck.reason === 'no_pin') {
     const fresh = await _determineProviderSmartInner(payload, options);
     if (pinCheck.sessionId && fresh?.provider) {
-      writeSessionPin(pinCheck.sessionId, fresh, payload);
+      // Stuck-loop recovery (boundary half): if this session just had its pin
+      // dropped for thrashing, force the fresh route off the stuck model.
+      const decided = _applyStuckAvoid(pinCheck.sessionId, fresh);
+      writeSessionPin(pinCheck.sessionId, decided, payload);
+      return decided;
     }
     return fresh;
   }
@@ -749,6 +830,13 @@ function _checkSessionPinInner(payload, options = {}) {
       const { detectStuckLoop } = require('./stuck-detector');
       const stuck = detectStuckLoop(payload);
       if (stuck.stuck) {
+        // Record the thrashing tier/model as negative affinity BEFORE dropping
+        // the pin. Dropping alone only re-routes fresh next boundary; it does
+        // not stop fresh routing from deterministically re-picking the same
+        // stuck model. _applyStuckAvoid (no_pin path) consumes this to force a
+        // different model. We still serve the pin THIS turn — switching
+        // mid-tool-exchange would 400 on tool-call id linkage.
+        sessionAffinity.recordAvoid(sessionId, { tier: pin.tier, model: pin.model });
         sessionAffinity.removePin(sessionId);
         logger.warn({
           sessionId,
@@ -757,7 +845,7 @@ function _checkSessionPinInner(payload, options = {}) {
           signature: stuck.signature,
           pinnedTier: pin.tier,
           pinnedModel: pin.model,
-        }, '[Routing] Stuck loop detected — pin dropped, next boundary re-routes fresh');
+        }, '[Routing] Stuck loop detected — pin dropped + model flagged, next boundary forces a different model');
         return { serve: true, pin, reason: 'tool_history_pin_dropped', sessionId };
       }
     } catch { /* never block the pin-serve path */ }

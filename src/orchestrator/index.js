@@ -9,6 +9,8 @@ const promptCache = require("../cache/prompt");
 const tokens = require("../utils/tokens");
 const systemPrompt = require("../prompts/system");
 const historyCompression = require("../context/compression");
+const { withHistoryImages } = require("../context/history-images");
+const { shouldInjectToolUsageRules, TOOL_USAGE_RULES } = require("../context/tool-usage-rules");
 const tokenBudget = require("../context/budget");
 const { applyToonCompression } = require("../context/toon");
 const { applyGcfCompression } = require("../context/gcf");
@@ -56,6 +58,10 @@ function getDestinationUrl(providerType) {
       return config.openscale?.endpoint ?? 'https://api.openscale.so/v1/chat/completions';
     case 'standardcompute':
       return config.standardcompute?.endpoint ?? 'https://api.stdcmpt.com/v1/chat/completions';
+    case 'atlara':
+      return config.atlara?.endpoint ?? 'https://api.atlara.ai/v1/chat/completions';
+    case 'bf16':
+      return config.bf16?.endpoint ?? 'https://api.bf16.ai/v1/chat/completions';
     case 'llamacpp':
       return config.llamacpp?.endpoint ?? 'unknown';
     case 'lmstudio':
@@ -1112,13 +1118,48 @@ function sanitizePayload(payload) {
   } else {
     delete clean.system;
   }
-  DROP_KEYS.forEach((key) => delete clean[key]);
+  // Anthropic-native context editing (`clear_tool_uses`/`clear_thinking`):
+  // forward the client's config to the native Anthropic API, which performs
+  // the clearing server-side and handles cache invalidation. Other providers
+  // do not understand the field, so keep dropping it there. The matching
+  // `anthropic-beta: context-management-2025-06-27` header is forwarded
+  // verbatim by the Anthropic client (databricks.js), so nothing is added here.
+  const forwardsContextManagement = providerType === "azure-anthropic";
+  DROP_KEYS.forEach((key) => {
+    if (key === "context_management" && forwardsContextManagement) return;
+    delete clean[key];
+  });
 
   // Conditionally keep or strip the `thinking` parameter based on provider
   const { getThinkingBehavior } = require("../clients/provider-capabilities");
   const thinkingBehavior = getThinkingBehavior(providerType, clean.model);
   if (clean.thinking && thinkingBehavior !== "native") {
     delete clean.thinking;
+  }
+
+  // Cap extended-thinking budgets: thinking tokens are billed as output, and
+  // clients (e.g. Claude Code) often attach very large budgets to every
+  // request. Only ever lowers a budget, and keeps it below max_tokens.
+  const thinkingCap = config.thinkingBudgetCap;
+  if (
+    clean.thinking &&
+    typeof clean.thinking === "object" &&
+    clean.thinking.type === "enabled" &&
+    Number.isFinite(thinkingCap) &&
+    thinkingCap > 0
+  ) {
+    const budget = Number(clean.thinking.budget_tokens);
+    if (Number.isFinite(budget) && budget > thinkingCap) {
+      const room = Number(clean.max_tokens) - 1024;
+      const capped = Math.max(
+        1024,
+        Math.min(thinkingCap, Number.isFinite(room) && room > 0 ? room : thinkingCap)
+      );
+      if (capped < budget) {
+        clean.thinking = { ...clean.thinking, budget_tokens: capped };
+        logger.debug({ from: budget, to: capped }, "Capped thinking budget");
+      }
+    }
   }
 
   if (Array.isArray(clean.tools) && clean.tools.length === 0) {
@@ -1229,7 +1270,7 @@ function sanitizePayload(payload) {
     } else {
       clean.tools = ensureAnthropicToolFormat(clean.tools);
     }
-  } else if (providerType === "azure-openai" || providerType === "openai" || providerType === "atlas" || providerType === "cheaperinference" || providerType === "atmorouter" || providerType === "runcrate" || providerType === "openscale" || providerType === "standardcompute") {
+  } else if (providerType === "azure-openai" || providerType === "openai" || providerType === "atlas" || providerType === "cheaperinference" || providerType === "atmorouter" || providerType === "runcrate" || providerType === "openscale" || providerType === "standardcompute" || providerType === "atlara" || providerType === "bf16") {
     // Azure OpenAI / OpenAI-compatible providers support tools — keep Anthropic format; the
     // client converts to Chat Completions / Responses format. Without this
     // branch the unknown-provider catch-all below deletes the tools.
@@ -1473,6 +1514,61 @@ async function runAgentLoop({
   const { createTimer } = require("../utils/perf-timer");
   const agentTimer = createTimer("agentLoop");
   const settings = resolveLoopOptions(options);
+
+  // Progressive tool disclosure (opt-in): send only the tools relevant to
+  // this request and keep the rest behind the internal tool_search tool.
+  // Resolved in-loop below; the full catalog stays on _toolCatalog (an
+  // underscored field, stripped before the request reaches any provider).
+  //
+  // Streaming is now supported via SSE-transformer interception. On the
+  // streaming path the SSE transformer (sse-transformer.js) intercepts a
+  // tool_search-only turn at stream end, resolves it server-side, and
+  // continues the SAME client stream with the follow-up response — so the
+  // injected `tool_search` tool_use never reaches the client. The in-loop
+  // resolver below still handles the non-streaming JSON path. We therefore
+  // allow disclosure for streaming ONLY when the stream WILL actually be
+  // reshaped by the transformer (shouldTransform) AND the kill switch
+  // LYNKR_STREAM_TOOLSEARCH is not set to 'false'; a raw passthrough stream
+  // has no interception point, so disclosing there would leak tool_search.
+  const sseTransform = require("./sse-transformer");
+  // NOTE: cleanPayload.stream is false here — the sanitizer forces it off and
+  // runAgentLoop flips it to the real transform flag per-step LATER in the
+  // loop — so the client's streaming intent must come from
+  // options.clientWantsStream, not the payload. Only a request that WILL be
+  // reshaped by the SSE transformer has a tool_search interception point;
+  // disclose on that path only while the LYNKR_STREAM_TOOLSEARCH kill switch
+  // is on. All other requests (non-streaming, or streaming through the
+  // buffered-synthesis path) are resolved by the in-loop resolver below and so
+  // are always safe to disclose.
+  const _willTransformStream = sseTransform.shouldTransform(
+    options?.clientWantsStream,
+    cleanPayload._forceProvider || providerType
+  );
+  const _streamDiscloseOk =
+    !_willTransformStream || sseTransform.streamToolSearchEnabled();
+  if (
+    config.toolDisclosure?.enabled &&
+    _streamDiscloseOk &&
+    Array.isArray(cleanPayload.tools)
+  ) {
+    try {
+      if (cleanPayload.tools.length > (config.toolDisclosure.minTools ?? 8)) {
+        const { applyInitialDisclosure } = require("../tools/tool-search-exec");
+        const disclosed = applyInitialDisclosure(cleanPayload, {
+          topK: config.toolDisclosure.topK,
+          coreTools: config.toolDisclosure.coreTools,
+        });
+        if (disclosed) {
+          logger.debug(
+            { sessionId: session?.id ?? null, ...disclosed },
+            "Progressive tool disclosure applied"
+          );
+        }
+      }
+    } catch (err) {
+      logger.warn({ err, sessionId: session?.id ?? null }, "Tool disclosure failed, sending full catalog");
+    }
+  }
   // Initialize audit logger (no-op if disabled)
   const auditLogger = createAuditLogger(config.audit);
   const start = Date.now();
@@ -1749,17 +1845,9 @@ async function runAgentLoop({
     // Inject tool termination instructions for non-Claude models — only when tools
     // are actually in the request. Injecting when there are no tools confuses models
     // like MiniMax into hallucinating tool_use blocks spontaneously.
-    if (steps === 1 && hasRequestTools && providerType !== 'databricks' && providerType !== 'azure-anthropic') {
-      const toolTerminationInstruction = `
-
-IMPORTANT TOOL USAGE RULES:
-- After receiving tool results, you MUST provide a text response summarizing the results for the user.
-- Do NOT call the same tool repeatedly with the same or similar parameters.
-- If a tool returns results, use those results to answer the user's question.
-- If a tool fails or returns unexpected results, explain this to the user instead of retrying.
-- Maximum 2-3 tool calls per user request. After that, provide your best answer based on available information.
-`;
-      cleanPayload.system = (cleanPayload.system || '') + toolTerminationInstruction;
+    // TOOL_USAGE_RULES_ENABLED=false turns this off for agentic clients.
+    if (shouldInjectToolUsageRules({ steps, hasRequestTools, providerType })) {
+      cleanPayload.system = (cleanPayload.system || '') + TOOL_USAGE_RULES;
       logger.debug({ sessionId: session?.id ?? null }, 'Tool termination instructions injected for non-Claude model');
     }
 
@@ -1982,6 +2070,33 @@ IMPORTANT TOOL USAGE RULES:
     compressToolResults(cleanPayload.messages, { tier: "COMPLEX" });
   }
 
+  // Stale tool-exchange pruning (opt-in): elide old tool payloads behind tee
+  // references after compression, keeping the recent window verbatim. Same
+  // client-profile veto as compression: app harnesses whose tool results ARE
+  // the data must stay intact.
+  if (config.contextPruning?.enabled && toolResultCompressionAllowed(cleanPayload)) {
+    try {
+      const { pruneContextMessages } = require("../context/context-pruning");
+      const { teeStore } = require("../context/tool-result-compressor");
+      const pruned = pruneContextMessages(cleanPayload.messages, {
+        keepRecentToolResults: config.contextPruning.keepRecent,
+        minElideChars: config.contextPruning.minElideChars,
+        bucketResults: config.contextPruning.bucketResults,
+        elideToolUseInputs: config.contextPruning.elideToolUseInputs,
+        keepRelevantResults: config.contextPruning.keepRelevantResults,
+        onElide: (content) =>
+          teeStore(typeof content === "string" ? content : JSON.stringify(content)),
+      });
+      cleanPayload.messages = pruned.messages;
+      logger.debug(
+        { sessionId: session?.id ?? null, ...pruned.stats },
+        "Context pruning applied"
+      );
+    } catch (err) {
+      logger.warn({ err, sessionId: session?.id ?? null }, "Context pruning failed, continuing");
+    }
+  }
+
   // MCP-aware tool dedup: drop built-in tools superseded by present MCP tools
   // (e.g. WebSearch/WebFetch when Exa/Tavily MCP is available). Always on.
   const { applyToolDedup } = require("../context/tool-dedup");
@@ -2043,7 +2158,22 @@ IMPORTANT TOOL USAGE RULES:
     delete cleanPayload._forceProvider;
   }
   try {
-    databricksResponse = await invokeModel(cleanPayload, invokeOpts);
+    // In-flight coalescing: identical concurrent provider calls (retries,
+    // duplicate tabs, reconnects) share one completion. The key includes the
+    // auth identity so tenants never share a response, and streaming requests
+    // are skipped because a stream can only be consumed once.
+    if (config.inFlightCoalescing?.enabled !== false && !cleanPayload.stream) {
+      const { getInFlightCoalescer, canonicalKey } = require("../cache/in-flight");
+      const key = canonicalKey(cleanPayload, {
+        forceProvider: invokeOpts.forceProvider ?? null,
+        auth: headers?.authorization || headers?.Authorization || null,
+      });
+      databricksResponse = await getInFlightCoalescer().run(key, () =>
+        invokeModel(cleanPayload, invokeOpts)
+      );
+    } else {
+      databricksResponse = await invokeModel(cleanPayload, invokeOpts);
+    }
     if (agentTimer) agentTimer.mark("invokeModel");
   } catch (modelError) {
     const isConnectionError = modelError.cause?.code === 'ECONNREFUSED'
@@ -2175,6 +2305,41 @@ IMPORTANT TOOL USAGE RULES:
         const routingDecision = databricksResponse.routingDecision || {};
         const transformed = sseTransform.openaiToAnthropicSSE(databricksResponse.stream, {
           model: requestedModel,
+          // Progressive tool disclosure on the streaming path. When the turn
+          // is a tool_search-only call, resolve it server-side (load matching
+          // schemas, append the assistant tool_use + user tool_result turns)
+          // and return the upstream's follow-up stream so the transformer can
+          // continue the SAME client stream — the internal tool_search never
+          // leaks. Called directly, NOT through the in-flight coalescer, since
+          // a stream is single-consumer.
+          onToolSearch: async (searchCalls) => {
+            try {
+              // Honor the kill switch here too, so disabling
+              // LYNKR_STREAM_TOOLSEARCH stops interception even if a catalog
+              // slipped through from an earlier step.
+              if (!sseTransform.streamToolSearchEnabled()) return null;
+              if (!cleanPayload._toolCatalog) return null;
+              const toolSearchExec = require("../tools/tool-search-exec");
+              const normalized = searchCalls.map((c) => ({
+                id: c.id,
+                function: { name: c.name, arguments: c.args || "{}" },
+              }));
+              if (!toolSearchExec.canResolveAll(normalized, cleanPayload._toolCatalog)) return null;
+              toolSearchExec.resolve(
+                normalized,
+                cleanPayload.messages,
+                cleanPayload._toolCatalog,
+                { tools: cleanPayload.tools, topK: config.toolDisclosure?.topK }
+              );
+              cleanPayload.stream = true;
+              const contResp = await invokeModel(cleanPayload, invokeOpts);
+              if (contResp?.stream && contResp.ok !== false) return contResp.stream;
+              return null;
+            } catch (err) {
+              logger.warn({ err: err.message }, "[SSETransform] tool_search continuation failed");
+              return null;
+            }
+          },
           // Badge precedence: an explicit streamBadgeText (Anthropic router's
           // pre-computed intent badge) wins; otherwise build one from the
           // ACTUAL post-routing decision so OpenAI-surface live streams
@@ -2406,6 +2571,26 @@ IMPORTANT TOOL USAGE RULES:
     }
 
     if (toolCalls.length > 0) {
+      // Internal tool_search calls: Lynkr loads the matching schemas and
+      // continues the loop; the client never sees the exchange.
+      if (cleanPayload._toolCatalog) {
+        const toolSearchExec = require("../tools/tool-search-exec");
+        if (toolSearchExec.canResolveAll(toolCalls, cleanPayload._toolCatalog)) {
+          const resolved = toolSearchExec.resolve(
+            toolCalls,
+            cleanPayload.messages,
+            cleanPayload._toolCatalog,
+            { tools: cleanPayload.tools, topK: config.toolDisclosure?.topK }
+          );
+          logger.info(
+            { sessionId: session?.id ?? null, loaded: resolved.loaded },
+            "Resolved tool_search internally"
+          );
+          steps++;
+          continue;
+        }
+      }
+
       // Auto-resolve web_search/web_fetch server-side, but ONLY for clients
       // src/routing/client-profiles.js's detectClient() didn't recognize —
       // i.e. we have no signal the caller can fulfill these itself. Known
@@ -3306,6 +3491,17 @@ function trimLoopMessages(messages, max) {
   const keepTail = max - head.length - 1;
   const tailStart = messages.length - keepTail;
   const taskMsg = taskIdx >= 2 && taskIdx < tailStart ? [messages[taskIdx]] : [];
+  const removed = messages.slice(head.length, tailStart).filter((_, i) => i + head.length !== taskIdx);
+  const images = withHistoryImages("", removed);
+  if (images) {
+    const task = taskMsg[0];
+    if (task) {
+      const parts = typeof task.content === "string" ? [{ type: "text", text: task.content }] : task.content;
+      taskMsg[0] = { ...task, content: [...images, ...parts] };
+    } else {
+      taskMsg.push({ role: "user", content: images });
+    }
+  }
   const trimmed = [...head, ...taskMsg, ...messages.slice(tailStart)];
   logger.debug(
     { trimmed: messages.length - trimmed.length, remaining: trimmed.length, taskKept: taskMsg.length > 0 || taskIdx >= tailStart || taskIdx < 2 },

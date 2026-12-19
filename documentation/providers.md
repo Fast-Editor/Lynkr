@@ -807,7 +807,7 @@ ATLASCLOUD_MODEL=qwen/qwen3.8-max
 ATLASCLOUD_ENDPOINT=https://api.atlascloud.ai/v1/chat/completions
 ```
 
-Get an API key from the [Atlas Cloud console](https://www.atlascloud.ai/console/api-keys). The endpoint is OpenAI-compatible, so Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
+Get an API key from the [Atlas Cloud console](https://www.atlascloud.ai/console/api-keys?utm_source=github&utm_medium=link&utm_campaign=Lynkr). The endpoint is OpenAI-compatible, so Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
 
 Atlas can also be selected per tier:
 
@@ -818,7 +818,7 @@ TIER_COMPLEX=atlas:qwen/qwen3.8-max
 TIER_REASONING=atlas:qwen/qwen3.8-max
 ```
 
-`ATLASCLOUD_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. Check the [live Atlas Cloud model catalog](https://www.atlascloud.ai/models) before selecting a different model; availability and pricing depend on that model.
+`ATLASCLOUD_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. Check the [live Atlas Cloud model catalog](https://www.atlascloud.ai/models?utm_source=github&utm_medium=link&utm_campaign=Lynkr) before selecting a different model; availability and pricing depend on that model.
 
 #### Behavior
 
@@ -1002,6 +1002,80 @@ TIER_REASONING=standardcompute:moonshotai/kimi-k3
 - Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
 - Relays model reasoning as `reasoning_content`
 - Uses Bearer authentication and accepts a custom `STANDARDCOMPUTE_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+
+---
+
+### 8g. Atlara (OpenAI-Compatible)
+
+**Best for:** One key for open models (DeepSeek, GLM, Qwen) plus Claude, GPT and Gemini, through Lynkr's static or tier-based routing
+
+Atlara is a local-first, OpenAI-compatible AI API. The Atlara desktop app runs open models on your own computer, and the same API at `https://api.atlara.ai/v1` serves them in the cloud.
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=atlara
+ATLARA_API_KEY=your-atlara-api-key
+ATLARA_MODEL=DeepSeek-V4.1-Flash
+ATLARA_ENDPOINT=https://api.atlara.ai/v1/chat/completions
+```
+
+Create a key at [cloud.atlara.ai](https://cloud.atlara.ai) (docs: [cloud.atlara.ai/docs](https://cloud.atlara.ai/docs)). The endpoint is OpenAI-compatible, so Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
+
+Model ids are case-sensitive. Atlara can also be selected per tier:
+
+```env
+TIER_SIMPLE=atlara:DeepSeek-V4.1-Flash
+TIER_MEDIUM=atlara:qwen/qwen3.8-27b
+TIER_COMPLEX=atlara:GLM-5.3
+TIER_REASONING=atlara:sonnet-5.5
+```
+
+`ATLARA_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. The model list is at [atlara.ai/models](https://atlara.ai/models), or `GET https://api.atlara.ai/v1/models` with a key.
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Relays model reasoning as `reasoning_content`
+- Uses Bearer authentication and accepts a custom `ATLARA_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+
+---
+
+### 8h. bf16.ai (OpenAI-Compatible)
+
+**Best for:** One OpenAI-compatible key for smart routing (`bf16/auto`, `bf16/auto:coding`, `bf16/auto:fast`, `bf16/auto:reasoning`) and pinned open-weight models (DeepSeek, Qwen, GLM, Kimi), through Lynkr's static or tier-based routing
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=bf16
+BF16_API_KEY=your-bf16-api-key
+BF16_MODEL=bf16/auto
+BF16_ENDPOINT=https://api.bf16.ai/v1/chat/completions
+```
+
+Create a key at [bf16.ai](https://bf16.ai) (docs: [bf16.ai/docs](https://bf16.ai/docs)). `https://api.bf16.ai/v1` exposes an OpenAI-compatible Chat Completions endpoint (as well as `/v1/messages`); Lynkr routes through Chat Completions, converting Anthropic messages and tools to Chat Completions requests and transforming streamed OpenAI SSE events back to Anthropic events.
+
+The default model `bf16/auto` selects a model automatically; use `bf16/auto:coding`, `bf16/auto:fast`, or `bf16/auto:reasoning` for workload-specific routing, or pin any model id directly. bf16.ai can also be selected per tier:
+
+```env
+TIER_SIMPLE=bf16:qwen/qwen4-35b-a3b-uncensored
+TIER_MEDIUM=bf16:deepseek/deepseek-v4.1-flash-uncensored
+TIER_COMPLEX=bf16:bf16/auto:coding
+TIER_REASONING=bf16:moonshotai/kimi-k3.1-pro-uncensored
+```
+
+`BF16_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. Additional pinned ids include `deepseek/deepseek-v4.1-flash-uncensored-fast`, `zai-org/glm-5.3-flash-uncensored`, and `zai-org/glm-5.3-uncensored`. The live catalog is public at [bf16.ai/models](https://bf16.ai/models) or `GET https://api.bf16.ai/v1/models`.
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Relays model reasoning as `reasoning_content`
+- Uses Bearer authentication and accepts a custom `BF16_ENDPOINT`
 - Does not automatically replay billable Chat Completions POST requests
 
 ---

@@ -99,4 +99,31 @@ describe("loop guard", () => {
     messages.push({ role: "assistant", content: "plain string content" });
     assert.equal(_countToolResults(messages), 6);
   });
+
+  it("_countToolResults counts OpenAI role:'tool'/'function' string messages", () => {
+    // OpenAI / Chat-Completions shape: each tool result is its own message
+    // with a STRING content and no content[] blocks. These must count, or the
+    // tool-turn cap is silently inert for OpenAI-surface clients (opencode).
+    const messages = [
+      { role: "user", content: "go" },
+      { role: "assistant", content: null, tool_calls: [{ id: "c1", function: { name: "shell", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: "c1", content: "stdout" },
+      { role: "assistant", content: null, tool_calls: [{ id: "c2", function: { name: "shell", arguments: "{}" } }] },
+      { role: "function", name: "legacy", content: "result" },
+    ];
+    assert.equal(_countToolResults(messages), 2);
+  });
+
+  it("enforces the tool-turn cap for OpenAI-shaped (role:'tool') conversations", () => {
+    process.env.LYNKR_MAX_TOOL_TURNS = "3";
+    const messages = [{ role: "user", content: "go" }];
+    for (let i = 0; i < 4; i++) {
+      messages.push({ role: "assistant", content: null, tool_calls: [{ id: `c${i}`, function: { name: "shell", arguments: "{}" } }] });
+      messages.push({ role: "tool", tool_call_id: `c${i}`, content: "out" });
+    }
+    const { res, nexted } = run({ messages });
+    assert.equal(nexted, false);
+    assert.equal(res.statusCode, 429);
+    assert.equal(res.body.error.type, "loop_cap_exceeded");
+  });
 });

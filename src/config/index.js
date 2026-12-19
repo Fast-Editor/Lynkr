@@ -62,7 +62,7 @@ function resolveConfigPath(targetPath) {
   return path.resolve(normalised);
 }
 
-const SUPPORTED_MODEL_PROVIDERS = new Set(["databricks", "azure-anthropic", "ollama", "openrouter", "edenai", "azure-openai", "openai", "atlas", "cheaperinference", "atmorouter", "runcrate", "openscale", "standardcompute", "llamacpp", "lmstudio", "bedrock", "zai", "vertex", "moonshot", "baidu", "fireworks", "orcarouter"]);
+const SUPPORTED_MODEL_PROVIDERS = new Set(["databricks", "azure-anthropic", "ollama", "openrouter", "edenai", "azure-openai", "openai", "atlas", "cheaperinference", "atmorouter", "runcrate", "openscale", "standardcompute", "atlara", "bf16", "llamacpp", "lmstudio", "bedrock", "zai", "vertex", "moonshot", "baidu", "fireworks", "orcarouter"]);
 const rawModelProvider = (process.env.MODEL_PROVIDER ?? "databricks").toLowerCase();
 
 // Validate MODEL_PROVIDER early with a clear error message
@@ -145,6 +145,18 @@ const openScaleEndpoint = process.env.OPENSCALE_ENDPOINT?.trim() || "https://api
 const standardComputeApiKey = process.env.STANDARDCOMPUTE_API_KEY?.trim() || null;
 const standardComputeModel = process.env.STANDARDCOMPUTE_MODEL?.trim() || "StandardCompute";
 const standardComputeEndpoint = process.env.STANDARDCOMPUTE_ENDPOINT?.trim() || "https://api.stdcmpt.com/v1/chat/completions";
+
+// Atlara configuration (OpenAI-compatible Chat Completions).
+// Model ids are case-sensitive; the list comes from GET /v1/models.
+const atlaraApiKey = process.env.ATLARA_API_KEY?.trim() || null;
+const atlaraModel = process.env.ATLARA_MODEL?.trim() || "DeepSeek-V4.1-Flash";
+const atlaraEndpoint = process.env.ATLARA_ENDPOINT?.trim() || "https://api.atlara.ai/v1/chat/completions";
+
+// bf16.ai configuration (OpenAI-compatible Chat Completions).
+// Full live catalog is public at GET https://api.bf16.ai/v1/models.
+const bf16ApiKey = process.env.BF16_API_KEY?.trim() || null;
+const bf16Model = process.env.BF16_MODEL?.trim() || "bf16/auto";
+const bf16Endpoint = process.env.BF16_ENDPOINT?.trim() || "https://api.bf16.ai/v1/chat/completions";
 
 // llama.cpp configuration
 const llamacppEndpoint = process.env.LLAMACPP_ENDPOINT?.trim() || "http://localhost:8080";
@@ -402,6 +414,18 @@ if (modelProvider === "standardcompute" && !standardComputeApiKey) {
   );
 }
 
+if (modelProvider === "atlara" && !atlaraApiKey) {
+  throw new Error(
+    "Set ATLARA_API_KEY before starting the proxy.",
+  );
+}
+
+if (modelProvider === "bf16" && !bf16ApiKey) {
+  throw new Error(
+    "Set BF16_API_KEY before starting the proxy.",
+  );
+}
+
 if (modelProvider === "orcarouter" && !orcaRouterApiKey) {
   throw new Error(
     "Set ORCAROUTER_API_KEY before starting the proxy.",
@@ -456,7 +480,7 @@ const tiersConfigured = !!(
 if (fallbackEnabled && tiersConfigured) {
   const localProviders = ["ollama", "llamacpp", "lmstudio"];
   if (localProviders.includes(fallbackProvider)) {
-    throw new Error(`FALLBACK_PROVIDER cannot be '${fallbackProvider}' (local providers should not be fallbacks). Use cloud providers: databricks, azure-anthropic, azure-openai, openrouter, edenai, openai, atlas, cheaperinference, atmorouter, runcrate, openscale, standardcompute, bedrock, orcarouter`);
+    throw new Error(`FALLBACK_PROVIDER cannot be '${fallbackProvider}' (local providers should not be fallbacks). Use cloud providers: databricks, azure-anthropic, azure-openai, openrouter, edenai, openai, atlas, cheaperinference, atmorouter, runcrate, openscale, standardcompute, atlara, bf16, bedrock, orcarouter`);
   }
   let fallbackMisconfigured = false;
   if (fallbackProvider === "databricks" && (!rawBaseUrl || !apiKey)) {
@@ -487,6 +511,12 @@ if (fallbackEnabled && tiersConfigured) {
     fallbackMisconfigured = true;
   }
   if (fallbackProvider === "standardcompute" && !standardComputeApiKey) {
+    fallbackMisconfigured = true;
+  }
+  if (fallbackProvider === "atlara" && !atlaraApiKey) {
+    fallbackMisconfigured = true;
+  }
+  if (fallbackProvider === "bf16" && !bf16ApiKey) {
     fallbackMisconfigured = true;
   }
   if (fallbackProvider === "orcarouter" && !orcaRouterApiKey) {
@@ -768,6 +798,16 @@ var config = {
     model: standardComputeModel,
     endpoint: standardComputeEndpoint,
   },
+  atlara: {
+    apiKey: atlaraApiKey,
+    model: atlaraModel,
+    endpoint: atlaraEndpoint,
+  },
+  bf16: {
+    apiKey: bf16ApiKey,
+    model: bf16Model,
+    endpoint: bf16Endpoint,
+  },
   llamacpp: {
     endpoint: llamacppEndpoint,
     model: llamacppModel,
@@ -844,6 +884,38 @@ var config = {
   },
   toolResultCompression: {
     enabled: process.env.TOOL_RESULT_COMPRESSION_ENABLED !== "false",
+  },
+  // Thinking tokens are billed as output. Clients often attach very large
+  // budgets to every request; cap them (only ever lowers a budget, and keeps
+  // it below max_tokens). Set 0 to disable the cap.
+  thinkingBudgetCap: Number.parseInt(process.env.THINKING_MAX_BUDGET_TOKENS ?? "8192", 10),
+  contextPruning: {
+    // On by default (set CONTEXT_PRUNING_ENABLED=false to disable). The pass is
+    // bounded: recent results, errors and the message structure are kept.
+    enabled: process.env.CONTEXT_PRUNING_ENABLED !== "false",
+    keepRecent: Number.parseInt(process.env.CONTEXT_PRUNING_KEEP_RECENT ?? "4", 10),
+    minElideChars: Number.parseInt(process.env.CONTEXT_PRUNING_MIN_CHARS ?? "1200", 10),
+    bucketResults: Number.parseInt(process.env.CONTEXT_PRUNING_BUCKET ?? "4", 10),
+    elideToolUseInputs: process.env.CONTEXT_PRUNING_ELIDE_INPUTS !== "false",
+    keepRelevantResults: Number.parseInt(process.env.CONTEXT_PRUNING_KEEP_RELEVANT ?? "0", 10),
+  },
+  inFlightCoalescing: {
+    // Safe by default: identical concurrent requests share one completion.
+    enabled: process.env.IN_FLIGHT_COALESCING_ENABLED !== "false",
+  },
+  deltaToolOutput: {
+    // On by default (set DELTA_TOOL_OUTPUT_ENABLED=false to disable).
+    enabled: process.env.DELTA_TOOL_OUTPUT_ENABLED !== "false",
+  },
+  toolDisclosure: {
+    // On by default (set TOOL_DISCLOSURE_ENABLED=false to disable).
+    enabled: process.env.TOOL_DISCLOSURE_ENABLED !== "false",
+    topK: Number.parseInt(process.env.TOOL_DISCLOSURE_TOP_K ?? "5", 10),
+    minTools: Number.parseInt(process.env.TOOL_DISCLOSURE_MIN_TOOLS ?? "8", 10),
+    coreTools: (process.env.TOOL_DISCLOSURE_CORE_TOOLS ?? "Read,Write,Edit,Bash,Grep,Glob")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
   },
   caveman: {
     enabled: cavemanEnabled,
@@ -1292,6 +1364,12 @@ function reloadConfig() {
   config.standardcompute.apiKey = process.env.STANDARDCOMPUTE_API_KEY?.trim() || null;
   config.standardcompute.model = process.env.STANDARDCOMPUTE_MODEL?.trim() || "StandardCompute";
   config.standardcompute.endpoint = process.env.STANDARDCOMPUTE_ENDPOINT?.trim() || "https://api.stdcmpt.com/v1/chat/completions";
+  config.atlara.apiKey = process.env.ATLARA_API_KEY?.trim() || null;
+  config.atlara.model = process.env.ATLARA_MODEL?.trim() || "DeepSeek-V4.1-Flash";
+  config.atlara.endpoint = process.env.ATLARA_ENDPOINT?.trim() || "https://api.atlara.ai/v1/chat/completions";
+  config.bf16.apiKey = process.env.BF16_API_KEY?.trim() || null;
+  config.bf16.model = process.env.BF16_MODEL?.trim() || "bf16/auto";
+  config.bf16.endpoint = process.env.BF16_ENDPOINT?.trim() || "https://api.bf16.ai/v1/chat/completions";
   config.bedrock.apiKey = process.env.AWS_BEDROCK_API_KEY?.trim() || null;
   config.zai.apiKey = process.env.ZAI_API_KEY?.trim() || null;
   config.zai.model = process.env.ZAI_MODEL?.trim() || "GLM-4.7";
