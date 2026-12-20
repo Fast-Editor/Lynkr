@@ -161,6 +161,40 @@ describe("Scrokroad integration", () => {
     assert.equal(calls, 1);
   });
 
+  it("leaves automatic selection unchanged when another provider has credentials", () => {
+    const others = {
+      databricks: { DATABRICKS_API_KEY: "k", DATABRICKS_API_BASE: "https://databricks.example" },
+      "azure-anthropic": { AZURE_ANTHROPIC_API_KEY: "k", AZURE_ANTHROPIC_ENDPOINT: "https://azure.example" },
+      bedrock: { AWS_BEDROCK_API_KEY: "k" },
+      openrouter: { OPENROUTER_API_KEY: "k" },
+      edenai: { EDENAI_API_KEY: "k" },
+      openai: { OPENAI_API_KEY: "k" },
+      atlas: { ATLASCLOUD_API_KEY: "k" },
+      cheaperinference: { CHEAPER_INFERENCE_API_KEY: "k" },
+      atmorouter: { ATMOROUTER_API_KEY: "k" },
+      runcrate: { RUNCRATE_API_KEY: "k" },
+      openscale: { OPENSCALE_API_KEY: "k" },
+      standardcompute: { STANDARDCOMPUTE_API_KEY: "k" },
+      atlara: { ATLARA_API_KEY: "k" },
+      bf16: { BF16_API_KEY: "k" },
+      "azure-openai": { AZURE_OPENAI_API_KEY: "k", AZURE_OPENAI_ENDPOINT: "https://azure.example" },
+      orcarouter: { ORCAROUTER_API_KEY: "k" },
+    };
+    const keys = Object.values(others).flatMap((env) => Object.keys(env));
+    const pick = (env) => {
+      for (const key of keys) process.env[key] = "";
+      Object.assign(process.env, env);
+      clearModules();
+      return require("../src/routing").getBestCloudProvider();
+    };
+
+    // SCROKROAD_API_KEY is set in every case.
+    for (const [provider, env] of Object.entries(others)) {
+      assert.equal(pick(env), provider);
+    }
+    assert.equal(pick({}), "scrokroad");
+  });
+
   it("supports static routing, tier variants, tool sanitizing, reasoning content, and OpenAI SSE transforms", async () => {
     const routing = require("../src/clients/routing");
     const decision = await routing.determineProviderSmart({
