@@ -122,6 +122,22 @@ function _stripInternalFields(body) {
   return cleaned || body;
 }
 
+// Chat Completions upstreams that rejected `stream_options` (see below).
+const _noStreamOptions = new Set();
+
+/**
+ * OpenAI-compatible upstreams only report token usage on a stream when the
+ * request sets stream_options.include_usage. Without it the SSE transformer
+ * has nothing to forward and clients see output_tokens: 0. Limited to Chat
+ * Completions URLs: other wire formats do not have this field.
+ */
+function _withStreamUsage(url, body) {
+  if (body.stream !== true || body.stream_options !== undefined) return body;
+  const path = url.split("?", 1)[0];
+  if (!/\/chat\/completions\/?$/.test(path) || _noStreamOptions.has(path)) return body;
+  return { ...body, stream_options: { include_usage: true } };
+}
+
 async function performJsonRequest(url, { headers = {}, body, retryableStatusesOverride, maxRetriesOverride, timeoutMs }, providerLabel) {
   const agent = url.startsWith('https:') ? httpsAgent : httpAgent;
   body = _stripInternalFields(body);
@@ -144,13 +160,29 @@ async function performJsonRequest(url, { headers = {}, body, retryableStatusesOv
 
   // Streaming requests can't be retried, so handle them directly
   if (isStreaming) {
-    const response = await fetch(url, {
+    const send = (payload) => fetch(url, {
       method: "POST",
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify(payload),
       agent,
       signal: makeSignal(),
     });
+    const streamBody = _withStreamUsage(url, body);
+    let response = await send(streamBody);
+    let errorText = response.ok ? "" : await response.text();
+
+    // Some servers reject unknown fields. The request was refused before any
+    // generation, so send it once more without stream_options and remember.
+    if (
+      streamBody !== body &&
+      (response.status === 400 || response.status === 422) &&
+      /stream_options|include_usage/.test(errorText)
+    ) {
+      _noStreamOptions.add(url.split("?", 1)[0]);
+      logger.debug({ provider: providerLabel }, `${providerLabel} rejected stream_options, retrying without it`);
+      response = await send(body);
+      errorText = response.ok ? "" : await response.text();
+    }
 
     logger.debug({
       provider: providerLabel,
@@ -159,7 +191,6 @@ async function performJsonRequest(url, { headers = {}, body, retryableStatusesOv
     }, `${providerLabel} API streaming response`);
 
     if (!response.ok) {
-      const errorText = await response.text();
       logger.warn({
         provider: providerLabel,
         status: response.status,
