@@ -1080,6 +1080,43 @@ TIER_REASONING=bf16:moonshotai/kimi-k3.1-pro-uncensored
 
 ---
 
+### 8i. Scrokroad (OpenAI-Compatible)
+
+**Best for:** Open-weight models, including uncensored variants, on prepaid credits, through Lynkr's static or tier-based routing
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=scrokroad
+SCROKROAD_API_KEY=your-scrokroad-api-key
+SCROKROAD_MODEL=deepseek-v4.1-flash-uncensored
+SCROKROAD_ENDPOINT=https://api.scrokroad.com/v1/chat/completions
+```
+
+Create a key at [scrokroad.com/dashboard/keys](https://scrokroad.com/dashboard/keys) (docs: [scrokroad.com/docs](https://scrokroad.com/docs)). The endpoint is OpenAI-compatible, so Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
+
+Each model id is one exact variant. Scrokroad can also be selected per tier:
+
+```env
+TIER_SIMPLE=scrokroad:qwen4-35b-uncensored
+TIER_MEDIUM=scrokroad:deepseek-v4.1-flash-uncensored
+TIER_COMPLEX=scrokroad:glm-5.3-uncensored
+TIER_REASONING=scrokroad:kimi-k3.1-pro-uncensored
+```
+
+`SCROKROAD_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. The model list is at [scrokroad.com/models](https://scrokroad.com/models), or `GET https://api.scrokroad.com/v1/models` with a key. Uncensored variants are covered by the [Acceptable Use Policy](https://scrokroad.com/acceptable-use).
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Relays model reasoning as `reasoning_content`
+- Uses Bearer authentication and accepts a custom `SCROKROAD_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+- Holds the maximum cost of a request (prompt plus `max_tokens`) while it runs, then charges the tokens used
+
+---
+
 ### 9. LM Studio (Local with GUI)
 
 **Best for:** Local models with graphical interface
