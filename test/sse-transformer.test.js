@@ -362,3 +362,90 @@ describe("shouldTransform gating", () => {
   });
 
 });
+
+describe("usage on Chat Completions streams", () => {
+  const config = require("../src/config");
+  const { invokeBF16, invokeRuncrate, invokeAtlara } = require("../src/clients/databricks");
+  const originalFetch = global.fetch;
+  let n = 0;
+  let calls;
+
+  // Reports usage only when asked, like OpenAI. `reject` answers 400 first.
+  function upstream({ reject = null } = {}) {
+    calls = [];
+    global.fetch = async (url, options) => {
+      const body = JSON.parse(options.body);
+      calls.push(body);
+      if (reject && (reject.always || body.stream_options)) {
+        return new Response(JSON.stringify({ error: { message: reject.message } }), { status: reject.status });
+      }
+      if (body.stream !== true) {
+        return Response.json({ choices: [{ message: { role: "assistant", content: "hi" }, finish_reason: "stop" }] });
+      }
+      const usage = { prompt_tokens: 42, completion_tokens: 7, total_tokens: 49 };
+      return new Response(
+        openaiChunk({ content: "hi" })
+          + openaiChunk({}, { finish: "stop" })
+          + (body.stream_options?.include_usage ? `data: ${JSON.stringify({ id: "c", choices: [], usage })}\n\n` : "")
+          + "data: [DONE]\n\n",
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    };
+  }
+
+  // A rejection is remembered per endpoint, so each test gets its own.
+  function useEndpoint(key) {
+    const previous = config[key];
+    config[key] = { ...previous, apiKey: "k", model: "m", endpoint: `https://up${++n}.example/v1/chat/completions` };
+    return () => { config[key] = previous; };
+  }
+
+  const request = { messages: [{ role: "user", content: "hi" }], stream: true };
+  async function finalUsage(response) {
+    const events = parseEvents(await drainToString(openaiToAnthropicSSE(response.stream)));
+    return events.find((e) => e.type === "message_delta").usage;
+  }
+
+  for (const [key, invoke] of [["bf16", invokeBF16], ["runcrate", invokeRuncrate], ["atlara", invokeAtlara]]) {
+    it(`asks ${key} for usage and forwards it to the client`, async () => {
+      const restore = useEndpoint(key);
+      try {
+        upstream();
+        assert.deepStrictEqual(await finalUsage(await invoke({ ...request })), { output_tokens: 7, input_tokens: 42 });
+        assert.strictEqual(calls.length, 1);
+      } finally { restore(); global.fetch = originalFetch; }
+    });
+  }
+
+  it("retries once without stream_options when the upstream rejects it, then remembers", async () => {
+    const restore = useEndpoint("atlara");
+    try {
+      upstream({ reject: { status: 400, message: "stream_options: Extra inputs are not permitted" } });
+      assert.strictEqual((await finalUsage(await invokeAtlara({ ...request }))).output_tokens, 0);
+      assert.deepStrictEqual(calls.map((c) => c.stream_options), [{ include_usage: true }, undefined]);
+      assert.strictEqual((await invokeAtlara({ ...request })).ok, true);
+      assert.strictEqual(calls.length, 3);
+      assert.strictEqual(calls[2].stream_options, undefined);
+    } finally { restore(); global.fetch = originalFetch; }
+  });
+
+  it("does not resend other failed requests", async () => {
+    const restore = useEndpoint("atlara");
+    try {
+      upstream({ reject: { always: true, status: 400, message: "context length exceeded" } });
+      assert.strictEqual((await invokeAtlara({ ...request })).status, 400);
+      upstream({ reject: { always: true, status: 503, message: "stream_options backend unavailable" } });
+      assert.strictEqual((await invokeAtlara({ ...request })).status, 503);
+      assert.strictEqual(calls.length, 1);
+    } finally { restore(); global.fetch = originalFetch; }
+  });
+
+  it("leaves buffered requests unchanged", async () => {
+    const restore = useEndpoint("atlara");
+    try {
+      upstream();
+      await invokeAtlara({ ...request, stream: false });
+      assert.ok(!("stream_options" in calls[0]));
+    } finally { restore(); global.fetch = originalFetch; }
+  });
+});
