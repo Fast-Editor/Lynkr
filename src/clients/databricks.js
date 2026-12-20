@@ -2199,6 +2199,72 @@ async function invokeBF16(body) {
   return response;
 }
 
+async function invokeScrokroad(body) {
+  if (!config.scrokroad?.apiKey) {
+    throw new Error("Scrokroad API key is not configured.");
+  }
+
+  const {
+    convertAnthropicToolsToOpenRouter,
+    convertAnthropicMessagesToOpenRouter
+  } = require("./openrouter-utils");
+
+  const endpoint = config.scrokroad.endpoint || "https://api.scrokroad.com/v1/chat/completions";
+  const headers = {
+    "Authorization": `Bearer ${config.scrokroad.apiKey}`,
+    "Content-Type": "application/json",
+  };
+
+  const messages = convertAnthropicMessagesToOpenRouter(body.messages || []);
+  if (body.system) {
+    messages.unshift({ role: "system", content: body.system });
+  }
+
+  const scrokroadBody = {
+    model: body._suggestionModeModel || body._tierModel || config.scrokroad.model || "deepseek-v4.1-flash-uncensored",
+    messages,
+    temperature: body.temperature ?? 0.7,
+    max_tokens: body.max_tokens ?? 16384,
+    top_p: body.top_p ?? 1.0,
+    stream: body.stream ?? false,
+  };
+
+  const toolsToSend = Array.isArray(body.tools) ? body.tools : [];
+
+  if (toolsToSend.length > 0) {
+    scrokroadBody.tools = convertAnthropicToolsToOpenRouter(toolsToSend);
+    scrokroadBody.parallel_tool_calls = false;
+    scrokroadBody.tool_choice = forwardToolChoice(body);
+  }
+
+  logger.debug({
+    endpoint,
+    model: scrokroadBody.model,
+    hasTools: !!scrokroadBody.tools,
+    toolCount: scrokroadBody.tools?.length || 0,
+    temperature: scrokroadBody.temperature,
+    max_tokens: scrokroadBody.max_tokens,
+  }, "=== SCROKROAD REQUEST ===");
+
+  // Chat completions are billable POSTs, so Scrokroad requests are never
+  // replayed automatically (same policy as invokeAtmoRouter). A 429 is thrown
+  // so invokeModel's caller can escalate to a different provider/tier.
+  const response = await performJsonRequest(endpoint, {
+    headers,
+    body: scrokroadBody,
+    maxRetriesOverride: 0,
+    retryableStatusesOverride: [],
+  }, "Scrokroad");
+
+  if (!response.ok && response.status === 429) {
+    const err = new Error(`Scrokroad rate-limited: ${String(response.json?.error?.message || '').slice(0, 120)}`);
+    err.status = 429;
+    throw err;
+  }
+
+  return response;
+}
+
 async function invokeLlamaCpp(body, _incomingHeaders = {}) {
   if (!config.llamacpp?.endpoint) {
     throw new Error("llama.cpp endpoint is not configured.");
@@ -4233,6 +4299,7 @@ const PROVIDER_INVOKERS = {
   standardcompute: invokeStandardCompute,
   atlara: invokeAtlara,
   bf16: invokeBF16,
+  scrokroad: invokeScrokroad,
   llamacpp: invokeLlamaCpp,
   lmstudio: invokeLMStudio,
   bedrock: invokeBedrock,
@@ -5175,6 +5242,7 @@ module.exports = {
   invokeStandardCompute,
   invokeAtlara,
   invokeBF16,
+  invokeScrokroad,
   invokeOrcaRouter,
   invokeCursor,
   PROVIDER_INVOKERS,
