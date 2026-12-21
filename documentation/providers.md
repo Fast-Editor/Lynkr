@@ -1080,6 +1080,41 @@ TIER_REASONING=bf16:moonshotai/kimi-k3.1-pro-uncensored
 
 ---
 
+### 8h. Fluence Inference (OpenAI-Compatible)
+
+**Best for:** One OpenAI-compatible key for open-weight and frontier models (gpt-oss, DeepSeek, Kimi, Qwen, GLM), through Lynkr's static or tier-based routing
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=fluence
+FLUENCE_API_KEY=your-fluence-api-key
+FLUENCE_MODEL=openai/gpt-oss-120b
+FLUENCE_ENDPOINT=https://api.fluence.cloud/v1/chat/completions
+```
+
+Create a key at [Fluence Inference](https://inference.fluence.cloud/app/keys) (docs: [inference.fluence.cloud/docs](https://inference.fluence.cloud/docs)). `https://api.fluence.cloud/v1` exposes an OpenAI-compatible Chat Completions endpoint; Lynkr routes through Chat Completions, converting Anthropic messages and tools to Chat Completions requests and transforming streamed OpenAI SSE events back to Anthropic events.
+
+The default model is `openai/gpt-oss-120b`; pin any other model id from the live catalog directly. Fluence Inference can also be selected per tier:
+
+```env
+TIER_SIMPLE=fluence:openai/gpt-oss-20b
+TIER_MEDIUM=fluence:openai/gpt-oss-120b
+TIER_COMPLEX=fluence:deepseek/deepseek-v4-pro
+TIER_REASONING=fluence:moonshotai/kimi-k3.1-pro
+```
+
+`FLUENCE_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. The live catalog is public at `GET https://api.fluence.cloud/v1/models` and needs no key.
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Uses Bearer authentication and accepts a custom `FLUENCE_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+
+---
+
 ### 9. LM Studio (Local with GUI)
 
 **Best for:** Local models with graphical interface
