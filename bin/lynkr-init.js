@@ -180,6 +180,17 @@ const PROVIDERS = {
     ],
     defaultModel: 'bf16/auto',
   },
+  hopscotch: {
+    label: 'Hopscotch (OpenAI-compatible)',
+    local: false,
+    creds: [
+      { key: 'HOPSCOTCH_API_KEY', label: 'Hopscotch API key', secret: true },
+    ],
+    extras: [
+      { key: 'HOPSCOTCH_ENDPOINT', label: 'Chat Completions endpoint', default: 'https://api.hopscotchlabs.ai/v1/chat/completions' },
+    ],
+    defaultModel: 'z-ai/glm-5.3',
+  },
   openrouter: {
     label: 'OpenRouter (100+ models, one key)',
     local: false,
@@ -283,7 +294,7 @@ const PROVIDERS = {
 
 const PROVIDER_ORDER = [
   'ollama', 'llamacpp', 'lmstudio',
-  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'openrouter', 'edenai',
+  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'hopscotch', 'openrouter', 'edenai',
   'databricks', 'bedrock', 'vertex', 'zai', 'moonshot', 'baidu', 'fireworks', 'orcarouter',
 ];
 const TIERS = ['SIMPLE', 'MEDIUM', 'COMPLEX', 'REASONING'];

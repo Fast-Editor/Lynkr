@@ -212,6 +212,19 @@ async function getConfiguredProviders() {
     });
   }
 
+  // Check Hopscotch (OpenAI-compatible Chat Completions)
+  if (config.hopscotch?.apiKey) {
+    providers.push({
+      name: "hopscotch",
+      type: "hopscotch",
+      baseUrl: config.hopscotch.endpoint || "https://api.hopscotchlabs.ai/v1/chat/completions",
+      enabled: true,
+      models: [
+        { id: config.hopscotch.model || "z-ai/glm-5.3", name: "Configured Model" },
+      ]
+    });
+  }
+
   // Check OpenRouter
   if (config.openrouter?.apiKey) {
     providers.push({
