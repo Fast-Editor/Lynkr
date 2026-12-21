@@ -212,6 +212,19 @@ async function getConfiguredProviders() {
     });
   }
 
+  // Check Fluence Inference (OpenAI-compatible Chat Completions)
+  if (config.fluence?.apiKey) {
+    providers.push({
+      name: "fluence",
+      type: "fluence",
+      baseUrl: config.fluence.endpoint || "https://api.fluence.cloud/v1/chat/completions",
+      enabled: true,
+      models: [
+        { id: config.fluence.model || "openai/gpt-oss-120b", name: "Configured Model" },
+      ]
+    });
+  }
+
   // Check OpenRouter
   if (config.openrouter?.apiKey) {
     providers.push({
