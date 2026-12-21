@@ -1116,7 +1116,7 @@ TIER_REASONING=hopscotch:z-ai/glm-5.3
 - Uses Bearer authentication and accepts a custom `HOPSCOTCH_ENDPOINT`
 - Does not automatically replay billable Chat Completions POST requests
 - Lynkr always sends `temperature`, which Claude 5.5 ids on Hopscotch reject; use GLM, Gemini or another model for Lynkr tiers
-- Has no embeddings endpoint; configure embeddings with another provider
+- Covers chat models only. Hopscotch also serves embeddings at `/v1/embeddings` (for example `cohere/embed-english-v3.0`), but Lynkr does not route embeddings to it yet; configure embeddings with another provider
 
 ---
 
