@@ -62,7 +62,7 @@ function resolveConfigPath(targetPath) {
   return path.resolve(normalised);
 }
 
-const SUPPORTED_MODEL_PROVIDERS = new Set(["databricks", "azure-anthropic", "ollama", "openrouter", "edenai", "azure-openai", "openai", "atlas", "cheaperinference", "atmorouter", "runcrate", "openscale", "standardcompute", "atlara", "bf16", "llamacpp", "lmstudio", "bedrock", "zai", "vertex", "moonshot", "baidu", "fireworks", "orcarouter"]);
+const SUPPORTED_MODEL_PROVIDERS = new Set(["databricks", "azure-anthropic", "ollama", "openrouter", "edenai", "azure-openai", "openai", "atlas", "cheaperinference", "atmorouter", "runcrate", "openscale", "standardcompute", "atlara", "bf16", "fluence", "llamacpp", "lmstudio", "bedrock", "zai", "vertex", "moonshot", "baidu", "fireworks", "orcarouter"]);
 const rawModelProvider = (process.env.MODEL_PROVIDER ?? "databricks").toLowerCase();
 
 // Validate MODEL_PROVIDER early with a clear error message
@@ -157,6 +157,12 @@ const atlaraEndpoint = process.env.ATLARA_ENDPOINT?.trim() || "https://api.atlar
 const bf16ApiKey = process.env.BF16_API_KEY?.trim() || null;
 const bf16Model = process.env.BF16_MODEL?.trim() || "bf16/auto";
 const bf16Endpoint = process.env.BF16_ENDPOINT?.trim() || "https://api.bf16.ai/v1/chat/completions";
+
+// Fluence Inference configuration (OpenAI-compatible Chat Completions).
+// Full live catalog is public at GET https://api.fluence.cloud/v1/models.
+const fluenceApiKey = process.env.FLUENCE_API_KEY?.trim() || null;
+const fluenceModel = process.env.FLUENCE_MODEL?.trim() || "openai/gpt-oss-120b";
+const fluenceEndpoint = process.env.FLUENCE_ENDPOINT?.trim() || "https://api.fluence.cloud/v1/chat/completions";
 
 // llama.cpp configuration
 const llamacppEndpoint = process.env.LLAMACPP_ENDPOINT?.trim() || "http://localhost:8080";
@@ -426,6 +432,12 @@ if (modelProvider === "bf16" && !bf16ApiKey) {
   );
 }
 
+if (modelProvider === "fluence" && !fluenceApiKey) {
+  throw new Error(
+    "Set FLUENCE_API_KEY before starting the proxy.",
+  );
+}
+
 if (modelProvider === "orcarouter" && !orcaRouterApiKey) {
   throw new Error(
     "Set ORCAROUTER_API_KEY before starting the proxy.",
@@ -480,7 +492,7 @@ const tiersConfigured = !!(
 if (fallbackEnabled && tiersConfigured) {
   const localProviders = ["ollama", "llamacpp", "lmstudio"];
   if (localProviders.includes(fallbackProvider)) {
-    throw new Error(`FALLBACK_PROVIDER cannot be '${fallbackProvider}' (local providers should not be fallbacks). Use cloud providers: databricks, azure-anthropic, azure-openai, openrouter, edenai, openai, atlas, cheaperinference, atmorouter, runcrate, openscale, standardcompute, atlara, bf16, bedrock, orcarouter`);
+    throw new Error(`FALLBACK_PROVIDER cannot be '${fallbackProvider}' (local providers should not be fallbacks). Use cloud providers: databricks, azure-anthropic, azure-openai, openrouter, edenai, openai, atlas, cheaperinference, atmorouter, runcrate, openscale, standardcompute, atlara, bf16, fluence, bedrock, orcarouter`);
   }
   let fallbackMisconfigured = false;
   if (fallbackProvider === "databricks" && (!rawBaseUrl || !apiKey)) {
@@ -517,6 +529,9 @@ if (fallbackEnabled && tiersConfigured) {
     fallbackMisconfigured = true;
   }
   if (fallbackProvider === "bf16" && !bf16ApiKey) {
+    fallbackMisconfigured = true;
+  }
+  if (fallbackProvider === "fluence" && !fluenceApiKey) {
     fallbackMisconfigured = true;
   }
   if (fallbackProvider === "orcarouter" && !orcaRouterApiKey) {
@@ -807,6 +822,11 @@ var config = {
     apiKey: bf16ApiKey,
     model: bf16Model,
     endpoint: bf16Endpoint,
+  },
+  fluence: {
+    apiKey: fluenceApiKey,
+    model: fluenceModel,
+    endpoint: fluenceEndpoint,
   },
   llamacpp: {
     endpoint: llamacppEndpoint,
@@ -1370,6 +1390,9 @@ function reloadConfig() {
   config.bf16.apiKey = process.env.BF16_API_KEY?.trim() || null;
   config.bf16.model = process.env.BF16_MODEL?.trim() || "bf16/auto";
   config.bf16.endpoint = process.env.BF16_ENDPOINT?.trim() || "https://api.bf16.ai/v1/chat/completions";
+  config.fluence.apiKey = process.env.FLUENCE_API_KEY?.trim() || null;
+  config.fluence.model = process.env.FLUENCE_MODEL?.trim() || "openai/gpt-oss-120b";
+  config.fluence.endpoint = process.env.FLUENCE_ENDPOINT?.trim() || "https://api.fluence.cloud/v1/chat/completions";
   config.bedrock.apiKey = process.env.AWS_BEDROCK_API_KEY?.trim() || null;
   config.zai.apiKey = process.env.ZAI_API_KEY?.trim() || null;
   config.zai.model = process.env.ZAI_MODEL?.trim() || "GLM-4.7";

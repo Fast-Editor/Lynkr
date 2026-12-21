@@ -180,6 +180,17 @@ const PROVIDERS = {
     ],
     defaultModel: 'bf16/auto',
   },
+  fluence: {
+    label: 'Fluence Inference (OpenAI-compatible)',
+    local: false,
+    creds: [
+      { key: 'FLUENCE_API_KEY', label: 'Fluence Inference API key', secret: true },
+    ],
+    extras: [
+      { key: 'FLUENCE_ENDPOINT', label: 'Chat Completions endpoint', default: 'https://api.fluence.cloud/v1/chat/completions' },
+    ],
+    defaultModel: 'openai/gpt-oss-120b',
+  },
   openrouter: {
     label: 'OpenRouter (100+ models, one key)',
     local: false,
@@ -283,7 +294,7 @@ const PROVIDERS = {
 
 const PROVIDER_ORDER = [
   'ollama', 'llamacpp', 'lmstudio',
-  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'openrouter', 'edenai',
+  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'fluence', 'openrouter', 'edenai',
   'databricks', 'bedrock', 'vertex', 'zai', 'moonshot', 'baidu', 'fireworks', 'orcarouter',
 ];
 const TIERS = ['SIMPLE', 'MEDIUM', 'COMPLEX', 'REASONING'];
