@@ -360,6 +360,8 @@ class ModelTierSelector {
         return config.atlara?.model || null;
       case 'bf16':
         return config.bf16?.model || null;
+      case 'fluence':
+        return config.fluence?.model || null;
       case 'ollama':
         return config.ollama?.model || null;
       case 'openrouter':
