@@ -33,6 +33,12 @@ function normaliseObject(value) {
   return sorted;
 }
 
+// Request fields that shape the completion but are not part of `messages`.
+// Two requests that differ only in one of these must not share a cached
+// response. They join the key only when present, so the keys of payloads
+// without them stay the same.
+const KEY_EXTRA_FIELDS = ["system", "stop", "stop_sequences", "top_k", "thinking"];
+
 function stableStringify(value) {
   return JSON.stringify(normaliseObject(value));
 }
@@ -204,6 +210,11 @@ class PromptCache {
         top_p: payload.top_p ?? null,
         max_tokens: payload.max_tokens ?? null,
       };
+      for (const field of KEY_EXTRA_FIELDS) {
+        if (payload[field] !== undefined && payload[field] !== null) {
+          canonical[field] = normaliseObject(payload[field]);
+        }
+      }
       const serialised = stableStringify(canonical);
       // Use Rust for small payloads where it's 4x faster
       if (nativeCacheKey && serialised.length < 5000) {
