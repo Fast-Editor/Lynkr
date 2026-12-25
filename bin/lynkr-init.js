@@ -180,6 +180,17 @@ const PROVIDERS = {
     ],
     defaultModel: 'bf16/auto',
   },
+  trustedrouter: {
+    label: 'TrustedRouter (OpenAI-compatible)',
+    local: false,
+    creds: [
+      { key: 'TRUSTEDROUTER_API_KEY', label: 'TrustedRouter API key', secret: true },
+    ],
+    extras: [
+      { key: 'TRUSTEDROUTER_ENDPOINT', label: 'Chat Completions endpoint', default: 'https://api.trustedrouter.com/v1/chat/completions' },
+    ],
+    defaultModel: 'deepseek/deepseek-v4-flash',
+  },
   openrouter: {
     label: 'OpenRouter (100+ models, one key)',
     local: false,
@@ -283,7 +294,7 @@ const PROVIDERS = {
 
 const PROVIDER_ORDER = [
   'ollama', 'llamacpp', 'lmstudio',
-  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'openrouter', 'edenai',
+  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'trustedrouter', 'openrouter', 'edenai',
   'databricks', 'bedrock', 'vertex', 'zai', 'moonshot', 'baidu', 'fireworks', 'orcarouter',
 ];
 const TIERS = ['SIMPLE', 'MEDIUM', 'COMPLEX', 'REASONING'];

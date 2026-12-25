@@ -1080,6 +1080,42 @@ TIER_REASONING=bf16:moonshotai/kimi-k3.1-pro-uncensored
 
 ---
 
+### 8i. TrustedRouter (OpenAI-Compatible)
+
+**Best for:** One key for Claude, GPT, Gemini and open-weight models, through Lynkr's static or tier-based routing
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=trustedrouter
+TRUSTEDROUTER_API_KEY=your-trustedrouter-api-key
+TRUSTEDROUTER_MODEL=deepseek/deepseek-v4-flash
+TRUSTEDROUTER_ENDPOINT=https://api.trustedrouter.com/v1/chat/completions
+```
+
+Create a key at [trustedrouter.com/console/api-keys](https://trustedrouter.com/console/api-keys) (docs: [trustedrouter.com/docs](https://trustedrouter.com/docs)). Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
+
+Model ids are `vendor/model`. TrustedRouter can also be selected per tier:
+
+```env
+TIER_SIMPLE=trustedrouter:deepseek/deepseek-v4-flash
+TIER_MEDIUM=trustedrouter:moonshotai/kimi-k3
+TIER_COMPLEX=trustedrouter:z-ai/glm-5.3
+TIER_REASONING=trustedrouter:google/gemini-3.1-pro-preview
+```
+
+`TRUSTEDROUTER_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. Any id from the live catalog works in both places; the catalog is public at `GET https://api.trustedrouter.com/v1/models`, no key needed.
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Relays model reasoning as `reasoning_content`
+- Uses Bearer authentication and accepts a custom `TRUSTEDROUTER_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+
+---
+
 ### 9. LM Studio (Local with GUI)
 
 **Best for:** Local models with graphical interface

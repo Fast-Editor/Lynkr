@@ -212,6 +212,30 @@ async function getConfiguredProviders() {
     });
   }
 
+  // Check TrustedRouter (OpenAI-compatible Chat Completions)
+  if (config.trustedrouter?.apiKey) {
+    providers.push({
+      name: "trustedrouter",
+      type: "trustedrouter",
+      baseUrl: config.trustedrouter.endpoint || "https://api.trustedrouter.com/v1/chat/completions",
+      enabled: true,
+      models: [
+        { id: config.trustedrouter.model || "deepseek/deepseek-v4-flash", name: "Configured Model" },
+        { id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5" },
+        { id: "openai/gpt-5.4", name: "GPT-5.4" },
+        { id: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash" },
+        { id: "x-ai/grok-4.7", name: "Grok 4.7" },
+        { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
+        { id: "qwen/qwen4-max", name: "Qwen4 Max" },
+        { id: "moonshotai/kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
+        { id: "z-ai/glm-5.3", name: "GLM 5.3" },
+        { id: "mistralai/mistral-large-4", name: "Mistral Large 4" },
+        { id: "meta-llama/llama-4-maverick", name: "Llama 4 Maverick" },
+        { id: "minimax/minimax-m4", name: "MiniMax M4" },
+      ]
+    });
+  }
+
   // Check OpenRouter
   if (config.openrouter?.apiKey) {
     providers.push({

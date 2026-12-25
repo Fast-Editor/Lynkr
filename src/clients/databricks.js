@@ -2199,6 +2199,72 @@ async function invokeBF16(body) {
   return response;
 }
 
+async function invokeTrustedRouter(body) {
+  if (!config.trustedrouter?.apiKey) {
+    throw new Error("TrustedRouter API key is not configured.");
+  }
+
+  const {
+    convertAnthropicToolsToOpenRouter,
+    convertAnthropicMessagesToOpenRouter
+  } = require("./openrouter-utils");
+
+  const endpoint = config.trustedrouter.endpoint || "https://api.trustedrouter.com/v1/chat/completions";
+  const headers = {
+    "Authorization": `Bearer ${config.trustedrouter.apiKey}`,
+    "Content-Type": "application/json",
+  };
+
+  const messages = convertAnthropicMessagesToOpenRouter(body.messages || []);
+  if (body.system) {
+    messages.unshift({ role: "system", content: body.system });
+  }
+
+  const trustedRouterBody = {
+    model: body._suggestionModeModel || body._tierModel || config.trustedrouter.model || "deepseek/deepseek-v4-flash",
+    messages,
+    temperature: body.temperature ?? 0.7,
+    max_tokens: body.max_tokens ?? 16384,
+    top_p: body.top_p ?? 1.0,
+    stream: body.stream ?? false,
+  };
+
+  const toolsToSend = Array.isArray(body.tools) ? body.tools : [];
+
+  if (toolsToSend.length > 0) {
+    trustedRouterBody.tools = convertAnthropicToolsToOpenRouter(toolsToSend);
+    trustedRouterBody.parallel_tool_calls = false;
+    trustedRouterBody.tool_choice = forwardToolChoice(body);
+  }
+
+  logger.debug({
+    endpoint,
+    model: trustedRouterBody.model,
+    hasTools: !!trustedRouterBody.tools,
+    toolCount: trustedRouterBody.tools?.length || 0,
+    temperature: trustedRouterBody.temperature,
+    max_tokens: trustedRouterBody.max_tokens,
+  }, "=== TRUSTEDROUTER REQUEST ===");
+
+  // Chat completions are billable POSTs, so TrustedRouter requests are never
+  // replayed automatically (same policy as invokeAtmoRouter). A 429 is thrown
+  // so invokeModel's caller can escalate to a different provider/tier.
+  const response = await performJsonRequest(endpoint, {
+    headers,
+    body: trustedRouterBody,
+    maxRetriesOverride: 0,
+    retryableStatusesOverride: [],
+  }, "TrustedRouter");
+
+  if (!response.ok && response.status === 429) {
+    const err = new Error(`TrustedRouter rate-limited: ${String(response.json?.error?.message || '').slice(0, 120)}`);
+    err.status = 429;
+    throw err;
+  }
+
+  return response;
+}
+
 async function invokeLlamaCpp(body, _incomingHeaders = {}) {
   if (!config.llamacpp?.endpoint) {
     throw new Error("llama.cpp endpoint is not configured.");
@@ -4233,6 +4299,7 @@ const PROVIDER_INVOKERS = {
   standardcompute: invokeStandardCompute,
   atlara: invokeAtlara,
   bf16: invokeBF16,
+  trustedrouter: invokeTrustedRouter,
   llamacpp: invokeLlamaCpp,
   lmstudio: invokeLMStudio,
   bedrock: invokeBedrock,
@@ -5175,6 +5242,7 @@ module.exports = {
   invokeStandardCompute,
   invokeAtlara,
   invokeBF16,
+  invokeTrustedRouter,
   invokeOrcaRouter,
   invokeCursor,
   PROVIDER_INVOKERS,
