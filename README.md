@@ -224,7 +224,7 @@ Claude Code / Cursor / Codex / Cline / Continue
 | **AtmoRouter** | Cloud | Claude, GPT, Gemini, GLM, Kimi, Qwen, DeepSeek, and other OpenAI-compatible models | $-$$ |
 | **Runcrate** | Cloud | DeepSeek, GLM, Kimi, Qwen, gpt-oss, and other open-weight models | $-$$ |
 | **OpenScale** | Cloud | DeepSeek V4.1 Flash, GLM 5.3 Flash | $ |
-| **MartLLM** | Cloud | Claude, Gemini, DeepSeek, GLM, Kimi, Qwen, and other OpenAI-compatible models | $-$$$ |
+| **MartLLM** | Cloud | DeepSeek, Gemini, GLM, Kimi, Qwen, and other OpenAI-compatible models | $-$$$ |
 | **Standard Compute** | Cloud | Routed `StandardCompute` model plus pinned Claude, GPT, Gemini, DeepSeek, GLM, Kimi, Qwen and other models | $-$$$ |
 | **Atlara** | Cloud | DeepSeek, GLM, Qwen, plus Claude, GPT and Gemini, through one OpenAI-compatible key | Prepaid credits |
 | **bf16.ai** | Cloud | `bf16/auto` smart routers plus DeepSeek V4.1 Flash, Qwen4, GLM-5.3, and Kimi K3.1 Pro via one OpenAI-compatible key | $ |

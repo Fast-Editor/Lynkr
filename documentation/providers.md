@@ -1082,7 +1082,7 @@ TIER_REASONING=bf16:moonshotai/kimi-k3.1-pro-uncensored
 
 ### 8i. MartLLM (OpenAI-Compatible)
 
-**Best for:** One key for Claude, Gemini, DeepSeek, GLM, Kimi and Qwen models, so each Lynkr tier can use a different vendor without a second account
+**Best for:** One key for DeepSeek, Gemini, GLM, Kimi and Qwen models, so each Lynkr tier can use a different vendor without a second account (MartLLM does not serve Claude or OpenAI GPT chat models)
 
 #### Configuration
 
@@ -1101,10 +1101,10 @@ MartLLM can also be selected per tier:
 TIER_SIMPLE=martllm:deepseek/deepseek-v4.1-flash
 TIER_MEDIUM=martllm:z-ai/glm-5.3-flash
 TIER_COMPLEX=martllm:z-ai/glm-5.3
-TIER_REASONING=martllm:anthropic/claude-sonnet-4.6
+TIER_REASONING=martllm:moonshotai/kimi-k2.6
 ```
 
-`MARTLLM_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. Model IDs carry the vendor prefix (`anthropic/`, `google/`, `deepseek/`, `z-ai/`, `moonshotai/`, `qwen/`); the full list is public at `GET https://api.martllm.com/v1/models` and per-model prices are at [martllm.com/models](https://martllm.com/models).
+`MARTLLM_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. Model IDs carry the vendor prefix (`google/`, `deepseek/`, `z-ai/`, `moonshotai/`, `qwen/`); the full list is public at `GET https://api.martllm.com/v1/models` and per-model prices are at [martllm.com/models](https://martllm.com/models).
 
 #### Behavior
 
