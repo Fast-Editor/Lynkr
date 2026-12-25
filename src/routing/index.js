@@ -97,6 +97,7 @@ function _enabledProviders() {
   if (config.atmorouter?.apiKey) out.push('atmorouter');
   if (config.runcrate?.apiKey) out.push('runcrate');
   if (config.openscale?.apiKey) out.push('openscale');
+  if (config.martllm?.apiKey) out.push('martllm');
   if (config.standardcompute?.apiKey) out.push('standardcompute');
   if (config.atlara?.apiKey) out.push('atlara');
   if (config.bf16?.apiKey) out.push('bf16');
@@ -149,6 +150,7 @@ function getBestCloudProvider() {
   if (config.atmorouter?.apiKey) return 'atmorouter';
   if (config.runcrate?.apiKey) return 'runcrate';
   if (config.openscale?.apiKey) return 'openscale';
+  if (config.martllm?.apiKey) return 'martllm';
   if (config.standardcompute?.apiKey) return 'standardcompute';
   if (config.atlara?.apiKey) return 'atlara';
   if (config.bf16?.apiKey) return 'bf16';

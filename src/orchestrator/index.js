@@ -56,6 +56,8 @@ function getDestinationUrl(providerType) {
       return config.runcrate?.endpoint ?? 'https://api.runcrate.ai/v1/chat/completions';
     case 'openscale':
       return config.openscale?.endpoint ?? 'https://api.openscale.so/v1/chat/completions';
+    case 'martllm':
+      return config.martllm?.endpoint ?? 'https://api.martllm.com/v1/chat/completions';
     case 'standardcompute':
       return config.standardcompute?.endpoint ?? 'https://api.stdcmpt.com/v1/chat/completions';
     case 'atlara':
@@ -1270,7 +1272,7 @@ function sanitizePayload(payload) {
     } else {
       clean.tools = ensureAnthropicToolFormat(clean.tools);
     }
-  } else if (providerType === "azure-openai" || providerType === "openai" || providerType === "atlas" || providerType === "cheaperinference" || providerType === "atmorouter" || providerType === "runcrate" || providerType === "openscale" || providerType === "standardcompute" || providerType === "atlara" || providerType === "bf16") {
+  } else if (providerType === "azure-openai" || providerType === "openai" || providerType === "atlas" || providerType === "cheaperinference" || providerType === "atmorouter" || providerType === "runcrate" || providerType === "openscale" || providerType === "martllm" || providerType === "standardcompute" || providerType === "atlara" || providerType === "bf16") {
     // Azure OpenAI / OpenAI-compatible providers support tools — keep Anthropic format; the
     // client converts to Chat Completions / Responses format. Without this
     // branch the unknown-provider catch-all below deletes the tools.
