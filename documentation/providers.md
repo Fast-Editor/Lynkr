@@ -1093,7 +1093,7 @@ TRUSTEDROUTER_MODEL=deepseek/deepseek-v4-flash
 TRUSTEDROUTER_ENDPOINT=https://api.trustedrouter.com/v1/chat/completions
 ```
 
-Create a key at [trustedrouter.com/console/api-keys](https://trustedrouter.com/console/api-keys) (docs: [trustedrouter.com/docs](https://trustedrouter.com/docs)). Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
+Create a key at [trustedrouter.com/console/api-keys](https://trustedrouter.com/console/api-keys?utm_source=lynkr) (docs: [trustedrouter.com/docs](https://trustedrouter.com/docs?utm_source=lynkr)). Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
 
 Model ids are `vendor/model`. TrustedRouter can also be selected per tier:
 

@@ -2213,6 +2213,8 @@ async function invokeTrustedRouter(body) {
   const headers = {
     "Authorization": `Bearer ${config.trustedrouter.apiKey}`,
     "Content-Type": "application/json",
+    "HTTP-Referer": "https://github.com/vishalveerareddy123/Lynkr",
+    "X-Title": "Lynkr",
   };
 
   const messages = convertAnthropicMessagesToOpenRouter(body.messages || []);

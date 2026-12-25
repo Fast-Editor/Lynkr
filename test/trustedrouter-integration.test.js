@@ -108,6 +108,7 @@ describe("TrustedRouter integration", () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, "https://api.trustedrouter.com/v1/chat/completions");
     assert.equal(calls[0].options.headers.Authorization, "Bearer trustedrouter-test-key");
+    assert.equal(calls[0].options.headers["X-Title"], "Lynkr");
 
     const request = JSON.parse(calls[0].options.body);
     assert.equal(request.model, "deepseek/deepseek-v4-flash");
