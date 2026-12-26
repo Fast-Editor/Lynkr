@@ -143,19 +143,46 @@ function extractDeepSeek(text) {
   return { calls, cleaned };
 }
 
+/**
+ * Read the JSON array or object that starts at `start`. Brackets inside strings
+ * and nested values do not end it. Returns null if it is not complete.
+ */
+function readJSON(text, start) {
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (ch === "\\") i++;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === "[" || ch === "{") depth++;
+    else if ((ch === "]" || ch === "}") && --depth === 0) {
+      return { value: tryParseJSON(text.slice(start, i + 1)), end: i + 1 };
+    }
+  }
+  return null;
+}
+
 /** 6. Mistral: [TOOL_CALLS] [{"name":"X","arguments":{...}}] */
 function extractMistral(text) {
   const calls = [];
-  const re = /\[TOOL_CALLS\]\s*(\[[\s\S]*?\])/g;
+  // Up to v7 tokenizers: [TOOL_CALLS][{...}]. Newer ones: [TOOL_CALLS]name[ARGS]{...}
+  const re = /\[TOOL_CALLS\]\s*(?:([\w.-]+)\s*(?:\[CALL_ID\]\s*\w+\s*)?\[ARGS\]\s*(?=\{)|(?=\[))/g;
   let m;
   while ((m = re.exec(text)) !== null) {
-    const arr = tryParseJSON(m[1]);
-    if (Array.isArray(arr)) {
-      for (const item of arr) {
+    const json = readJSON(text, re.lastIndex);
+    if (!json) continue;
+    const match = text.slice(m.index, json.end);
+    re.lastIndex = json.end;
+    if (m[1]) {
+      if (json.value) calls.push({ name: m[1], arguments: json.value, _match: match });
+    } else if (Array.isArray(json.value)) {
+      for (const item of json.value) {
         if (item.name || item.function) {
           const name = item.name || item.function?.name || "unknown";
           const args = item.arguments || item.parameters || {};
-          calls.push({ name, arguments: typeof args === "string" ? tryParseJSON(args) || {} : args, _match: m[0] });
+          calls.push({ name, arguments: typeof args === "string" ? tryParseJSON(args) || {} : args, _match: match });
         }
       }
     }
