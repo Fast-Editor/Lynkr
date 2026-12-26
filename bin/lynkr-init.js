@@ -180,6 +180,17 @@ const PROVIDERS = {
     ],
     defaultModel: 'bf16/auto',
   },
+  droprouter: {
+    label: 'DropRouter (OpenAI-compatible)',
+    local: false,
+    creds: [
+      { key: 'DROPROUTER_API_KEY', label: 'DropRouter API key', secret: true },
+    ],
+    extras: [
+      { key: 'DROPROUTER_ENDPOINT', label: 'Chat Completions endpoint', default: 'https://droprouter.com/v1/chat/completions' },
+    ],
+    defaultModel: 'deepseek-v4.1-flash',
+  },
   openrouter: {
     label: 'OpenRouter (100+ models, one key)',
     local: false,
@@ -283,7 +294,7 @@ const PROVIDERS = {
 
 const PROVIDER_ORDER = [
   'ollama', 'llamacpp', 'lmstudio',
-  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'openrouter', 'edenai',
+  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'droprouter', 'openrouter', 'edenai',
   'databricks', 'bedrock', 'vertex', 'zai', 'moonshot', 'baidu', 'fireworks', 'orcarouter',
 ];
 const TIERS = ['SIMPLE', 'MEDIUM', 'COMPLEX', 'REASONING'];

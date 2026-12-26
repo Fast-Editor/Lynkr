@@ -1080,6 +1080,43 @@ TIER_REASONING=bf16:moonshotai/kimi-k3.1-pro-uncensored
 
 ---
 
+### 8i. DropRouter (OpenAI-Compatible)
+
+**Best for:** One prepaid key for models from several labs, through Lynkr's static or tier-based routing
+
+DropRouter passes each request to a third-party supplier that runs the model.
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=droprouter
+DROPROUTER_API_KEY=your-droprouter-api-key
+DROPROUTER_MODEL=deepseek-v4.1-flash
+DROPROUTER_ENDPOINT=https://droprouter.com/v1/chat/completions
+```
+
+Create a key at [droprouter.com](https://droprouter.com/#api-keys) (docs: [droprouter.com/docs](https://droprouter.com/docs)). Lynkr converts Anthropic messages and tools to Chat Completions requests and streamed OpenAI SSE events back to Anthropic events.
+
+DropRouter can also be selected per tier:
+
+```env
+TIER_SIMPLE=droprouter:deepseek-v4.1-flash
+TIER_MEDIUM=droprouter:glm-5.3-flash
+TIER_COMPLEX=droprouter:glm-5.4
+TIER_REASONING=droprouter:claude-sonnet-5-5
+```
+
+`DROPROUTER_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. The model list with live prices is at [droprouter.com/models](https://droprouter.com/models), or `GET https://droprouter.com/v1/models` without a key. That list also has image, video and embedding models; use the rows with `type: "chat"`.
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Uses Bearer authentication and accepts a custom `DROPROUTER_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+
+---
+
 ### 9. LM Studio (Local with GUI)
 
 **Best for:** Local models with graphical interface
