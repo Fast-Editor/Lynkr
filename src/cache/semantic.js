@@ -120,60 +120,32 @@ class SemanticCache {
   }
 
   /**
-   * Generate a hash of the conversation context for exact matching.
-   * Includes system prompt + conversation state (tool results, message count).
-   * This prevents false cache hits during tool execution loops.
-   *
-   * @param {Array} messages - Chat messages
-   * @returns {string|null} - Hash of conversation context or null
+   * Hash everything the answer depends on besides the prompt: the system prompt,
+   * the earlier messages, and the parts of the last user message that
+   * _extractPrompt left out (code, files, tool results, images).
+   * Only the prompt is compared by similarity, so this must match exactly.
    */
-  _getConversationContextHash(messages) {
+  _getConversationContextHash(messages, prompt, system) {
     if (!Array.isArray(messages)) return null;
 
-    const hash = crypto.createHash('sha256');
+    const lastUser = messages.map(m => m.role).lastIndexOf('user');
+    const withoutPrompt = (text) => (prompt ? text.replace(prompt, () => '') : text);
+    const context = messages.map(({ role, content }, index) => {
+      if (index !== lastUser) return { role, content };
+      if (typeof content === 'string') return { role, content: withoutPrompt(content) };
+      if (!Array.isArray(content)) return { role, content };
+      return {
+        role,
+        content: content.map(part =>
+          typeof part?.text === 'string' ? { ...part, text: withoutPrompt(part.text) } : part
+        ),
+      };
+    });
 
-    // Include only a stable prefix of the system prompt (first 200 chars of static
-    // instructions). Lynkr appends dynamic memory/context after the static prefix —
-    // hashing the full content causes cache misses between near-identical requests
-    // when memory retrieval returns slightly different results.
-    const systemMsg = messages.find(m => m.role === 'system');
-    if (systemMsg && typeof systemMsg.content === 'string') {
-      hash.update(systemMsg.content.substring(0, 200));
-    }
-
-    // Include conversation state indicators to prevent tool loop caching
-    // This captures: message count, presence of tool calls/results
-    const conversationState = {
-      messageCount: messages.length,
-      hasToolUse: messages.some(m =>
-        m.role === 'assistant' &&
-        Array.isArray(m.content) &&
-        m.content.some(c => c.type === 'tool_use')
-      ),
-      hasToolResult: messages.some(m =>
-        m.role === 'user' &&
-        Array.isArray(m.content) &&
-        m.content.some(c => c.type === 'tool_result')
-      ),
-      // Count tool results to differentiate between different stages
-      toolResultCount: messages.reduce((count, m) => {
-        if (m.role === 'user' && Array.isArray(m.content)) {
-          return count + m.content.filter(c => c.type === 'tool_result').length;
-        }
-        return count;
-      }, 0),
-      // Vision hash: same text + different image must NOT hit. Null when no
-      // images (backwards compatible with existing entries).
-      visionHash: (() => {
-        try {
-          return require('../routing/vision').visionContextHash(messages);
-        } catch { return null; }
-      })(),
-    };
-
-    hash.update(JSON.stringify(conversationState));
-
-    return hash.digest('hex').substring(0, 16);
+    return crypto.createHash('sha256')
+      .update(JSON.stringify([system ?? null, context]))
+      .digest('hex')
+      .substring(0, 16);
   }
 
   /**
@@ -412,7 +384,7 @@ class SemanticCache {
    * @param {Array} messages - Chat messages
    * @returns {Promise<{ hit: boolean, response?: Object, similarity?: number }>}
    */
-  async lookup(messages) {
+  async lookup(messages, system) {
     if (!this.config.enabled) {
       return { hit: false };
     }
@@ -422,7 +394,7 @@ class SemanticCache {
     }
 
     const prompt = this._extractPrompt(messages);
-    const contextHash = this._getConversationContextHash(messages);
+    const contextHash = this._getConversationContextHash(messages, prompt, system);
 
     if (!prompt || !this._shouldCache(prompt)) {
       this.stats.misses++;

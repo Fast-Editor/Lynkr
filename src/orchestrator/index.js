@@ -3405,7 +3405,7 @@ async function processMessage({ payload, headers, session, cwd, options = {} }) 
   const semanticCache = getSemanticCache();
   if (semanticCache.isEnabled()) {
     try {
-      semanticLookupResult = await semanticCache.lookup(cleanPayload.messages);
+      semanticLookupResult = await semanticCache.lookup(cleanPayload.messages, cleanPayload.system);
 
       if (semanticLookupResult.hit) {
         const cachedBody = semanticLookupResult.response;
