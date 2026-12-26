@@ -212,6 +212,19 @@ async function getConfiguredProviders() {
     });
   }
 
+  // Check DropRouter (OpenAI-compatible Chat Completions)
+  if (config.droprouter?.apiKey) {
+    providers.push({
+      name: "droprouter",
+      type: "droprouter",
+      baseUrl: config.droprouter.endpoint || "https://droprouter.com/v1/chat/completions",
+      enabled: true,
+      models: [
+        { id: config.droprouter.model || "deepseek-v4.1-flash", name: "Configured Model" },
+      ]
+    });
+  }
+
   // Check OpenRouter
   if (config.openrouter?.apiKey) {
     providers.push({
