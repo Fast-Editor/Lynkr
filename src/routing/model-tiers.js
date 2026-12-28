@@ -125,9 +125,9 @@ class ModelTierSelector {
   _loadDefaults() {
     this.tierConfig = {
       SIMPLE: { preferred: { ollama: ['llama3.2'], openai: ['gpt-4o-mini'] } },
-      MEDIUM: { preferred: { openai: ['gpt-4o'], anthropic: ['claude-sonnet-4-20250514'] } },
-      COMPLEX: { preferred: { openai: ['o1-mini'], anthropic: ['claude-sonnet-4-20250514'] } },
-      REASONING: { preferred: { openai: ['o1'], anthropic: ['claude-opus-4-20250514'] } },
+      MEDIUM: { preferred: { openai: ['gpt-4o'], anthropic: ['claude-sonnet-4-6'] } },
+      COMPLEX: { preferred: { openai: ['o1-mini'], anthropic: ['claude-sonnet-5'] } },
+      REASONING: { preferred: { openai: ['o1'], anthropic: ['claude-opus-4-8'] } },
     };
     this.localProviders = {
       ollama: { free: true, defaultTier: 'SIMPLE' },
