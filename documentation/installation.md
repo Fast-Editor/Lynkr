@@ -498,7 +498,7 @@ npm install -g lynkr
 # Configure
 export MODEL_PROVIDER=openai
 export OPENAI_API_KEY=sk-your-openai-api-key
-export OPENAI_MODEL=gpt-4o
+export OPENAI_MODEL=gpt-6-luna
 
 # Start
 lynkr start
