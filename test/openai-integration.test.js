@@ -56,7 +56,7 @@ describe("OpenAI Integration", () => {
       process.env.OPENAI_MODEL = "";
 
       const config = require("../src/config");
-      assert.strictEqual(config.openai.model, "gpt-4o");
+      assert.strictEqual(config.openai.model, "gpt-6-luna");
     });
 
     it("should use custom model when OPENAI_MODEL is set", () => {
@@ -66,6 +66,11 @@ describe("OpenAI Integration", () => {
 
       const config = require("../src/config");
       assert.strictEqual(config.openai.model, "gpt-4o-mini");
+    });
+
+    it("lynkr init writes the same default model for OpenAI (direct)", () => {
+      const init = require("../bin/lynkr-init.js");
+      assert.strictEqual(init.PROVIDERS.openai.defaultModel, "gpt-6-luna");
     });
 
     it("should use default endpoint when OPENAI_ENDPOINT is not set", () => {
@@ -688,6 +693,85 @@ describe("OpenAI Integration", () => {
 
       assert.strictEqual(result.usage.input_tokens, 0);
       assert.strictEqual(result.usage.output_tokens, 0);
+    });
+  });
+
+  describe("GPT-6 request parameters", () => {
+    const http = require("http");
+
+    // Sends one request through invokeOpenAI to a local server and returns the
+    // JSON body that reached it.
+    async function sentBody({ model, reasoningEffort, request = {} }) {
+      let received;
+      const server = http.createServer((req, res) => {
+        let raw = "";
+        req.on("data", (chunk) => { raw += chunk; });
+        req.on("end", () => {
+          received = JSON.parse(raw);
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({
+            id: "chatcmpl-1",
+            object: "chat.completion",
+            model: received.model,
+            choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }));
+        });
+      });
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+      process.env.MODEL_PROVIDER = "openai";
+      process.env.OPENAI_API_KEY = "sk-test-key";
+      process.env.OPENAI_MODEL = model || "";
+      process.env.OPENAI_ENDPOINT = `http://127.0.0.1:${server.address().port}/v1/chat/completions`;
+      if (reasoningEffort) process.env.OPENAI_REASONING_EFFORT = reasoningEffort;
+      else delete process.env.OPENAI_REASONING_EFFORT;
+      delete require.cache[require.resolve("../src/config")];
+      delete require.cache[require.resolve("../src/clients/databricks")];
+
+      try {
+        const { PROVIDER_INVOKERS } = require("../src/clients/databricks");
+        await PROVIDER_INVOKERS.openai({
+          messages: [{ role: "user", content: "hi" }],
+          max_tokens: 1024,
+          ...request,
+        });
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+        delete require.cache[require.resolve("../src/clients/databricks")];
+      }
+      return received;
+    }
+
+    it("sends the default model with max_completion_tokens and reasoning_effort none", async () => {
+      const sent = await sentBody({});
+
+      assert.strictEqual(sent.model, "gpt-6-luna");
+      assert.strictEqual(sent.max_completion_tokens, 1024);
+      assert.ok(!("max_tokens" in sent), "gpt-6 models reject max_tokens");
+      // Function calling and temperature/top_p need reasoning_effort "none".
+      assert.strictEqual(sent.reasoning_effort, "none");
+      assert.strictEqual(sent.temperature, 0.7);
+      assert.strictEqual(sent.top_p, 1.0);
+    });
+
+    it("drops temperature and top_p when another reasoning effort is configured", async () => {
+      const sent = await sentBody({ reasoningEffort: "low", request: { temperature: 0.2 } });
+
+      assert.strictEqual(sent.reasoning_effort, "low");
+      assert.strictEqual(sent.max_completion_tokens, 1024);
+      assert.ok(!("temperature" in sent));
+      assert.ok(!("top_p" in sent));
+    });
+
+    it("leaves requests to older models unchanged", async () => {
+      const sent = await sentBody({ model: "gpt-4o-mini" });
+
+      assert.strictEqual(sent.model, "gpt-4o-mini");
+      assert.strictEqual(sent.max_tokens, 1024);
+      assert.ok(!("max_completion_tokens" in sent));
+      assert.ok(!("reasoning_effort" in sent));
+      assert.strictEqual(sent.temperature, 0.7);
     });
   });
 });

@@ -1558,6 +1558,26 @@ async function invokeAzureOpenAI(body, _incomingHeaders = {}) {
 }
 
 
+/**
+ * Chat Completions parameters for gpt-6+ models (e.g. the default gpt-6-luna).
+ * They reject `max_tokens` (400, "Use 'max_completion_tokens' instead"), and
+ * they take `temperature` / `top_p` and function calling only when
+ * `reasoning_effort` is "none" (their default is "medium"). So default the
+ * effort to "none" and drop the sampling parameters when the operator picked
+ * another effort. Other models are left untouched.
+ */
+function _applyOpenAIGpt6Params(openAIBody) {
+  if (!/gpt-(?:[6-9]|1\d)(?!\d)/i.test(openAIBody.model || "")) return openAIBody;
+  openAIBody.max_completion_tokens = openAIBody.max_tokens;
+  delete openAIBody.max_tokens;
+  openAIBody.reasoning_effort = openAIBody.reasoning_effort || "none";
+  if (openAIBody.reasoning_effort !== "none") {
+    delete openAIBody.temperature;
+    delete openAIBody.top_p;
+  }
+  return openAIBody;
+}
+
 async function invokeOpenAI(body, _incomingHeaders = {}) {
   if (!config.openai?.apiKey) {
     throw new Error("OpenAI API key is not configured.");
@@ -1588,7 +1608,7 @@ async function invokeOpenAI(body, _incomingHeaders = {}) {
   }
 
   const openAIBody = {
-    model: body._suggestionModeModel || body._tierModel || config.openai.model || "gpt-4o",
+    model: body._suggestionModeModel || body._tierModel || config.openai.model || "gpt-6-luna",
     messages,
     temperature: body.temperature ?? 0.7,
     max_tokens: body.max_tokens ?? 16384,
@@ -1598,6 +1618,7 @@ async function invokeOpenAI(body, _incomingHeaders = {}) {
   if (process.env.OPENAI_REASONING_EFFORT && (!body.thinking || body.thinking?.type === "disabled")) {
     openAIBody.reasoning_effort = process.env.OPENAI_REASONING_EFFORT;
   }
+  _applyOpenAIGpt6Params(openAIBody);
   {
     const _rf = openaiResponseFormat(body, process.env.OPENAI_RESPONSE_FORMAT_SCHEMA !== "false");
     if (_rf) openAIBody.response_format = _rf;
@@ -1625,7 +1646,7 @@ async function invokeOpenAI(body, _incomingHeaders = {}) {
     hasTools: !!openAIBody.tools,
     toolCount: openAIBody.tools?.length || 0,
     temperature: openAIBody.temperature,
-    max_tokens: openAIBody.max_tokens,
+    max_tokens: openAIBody.max_tokens ?? openAIBody.max_completion_tokens,
   }, "=== OPENAI REQUEST ===");
 
   // Same pre-return 429 check as invokeMoonshot/invokeBaidu: performJsonRequest's
@@ -5182,5 +5203,6 @@ module.exports = {
   destroyHttpAgents,
   normalizeBodyForConverse,
   _stripInternalFields,
+  _applyOpenAIGpt6Params,
   _throwIfOllamaError,
 };

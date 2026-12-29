@@ -90,7 +90,7 @@ const PROVIDERS = {
       { key: 'OPENAI_API_KEY', label: 'OpenAI API key', secret: true },
     ],
     extras: [],
-    defaultModel: 'gpt-4o',
+    defaultModel: 'gpt-6-luna',
   },
   atlas: {
     label: 'Atlas Cloud (OpenAI-compatible)',

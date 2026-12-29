@@ -111,7 +111,7 @@ const azureOpenAIApiVersion = process.env.AZURE_OPENAI_API_VERSION?.trim() || "2
 
 // OpenAI configuration
 const openAIApiKey = process.env.OPENAI_API_KEY?.trim() || null;
-const openAIModel = process.env.OPENAI_MODEL?.trim() || "gpt-4o";
+const openAIModel = process.env.OPENAI_MODEL?.trim() || "gpt-6-luna";
 const openAIEndpoint = process.env.OPENAI_ENDPOINT?.trim() || "https://api.openai.com/v1/chat/completions";
 const openAIOrganization = process.env.OPENAI_ORGANIZATION?.trim() || null;
 
