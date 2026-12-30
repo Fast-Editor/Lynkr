@@ -1080,6 +1080,38 @@ TIER_REASONING=bf16:moonshotai/kimi-k3.1-pro-uncensored
 
 ---
 
+### 8i. Nodecode (OpenAI-Compatible)
+
+**Best for:** An uncensored model for coding and authorized security work, through Lynkr's static or tier-based routing
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=nodecode
+NODECODE_API_KEY=your-nodecode-api-key
+NODECODE_MODEL=nodecode-cyber-v1
+NODECODE_ENDPOINT=https://api.nodecode.ai/v1/chat/completions
+```
+
+Create a key at [nodecode.ai/account/keys](https://nodecode.ai/account/keys) (docs: [nodecode.ai/docs/cyber](https://nodecode.ai/docs/cyber)). `nodecode-cyber-v1` has a 1M token context window. Nodecode can also be selected per tier:
+
+```env
+TIER_COMPLEX=nodecode:nodecode-cyber-v1
+TIER_REASONING=nodecode:nodecode-cyber-v1
+```
+
+`NODECODE_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier.
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Relays model reasoning as `reasoning_content`
+- Uses Bearer authentication and accepts a custom `NODECODE_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+
+---
+
 ### 9. LM Studio (Local with GUI)
 
 **Best for:** Local models with graphical interface
