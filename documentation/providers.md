@@ -1080,6 +1080,45 @@ TIER_REASONING=bf16:moonshotai/kimi-k3.1-pro-uncensored
 
 ---
 
+### 8i. Anubis Router (OpenAI-Compatible)
+
+**Best for:** One key for Claude, GPT, Gemini, DeepSeek, GLM and others, through Lynkr's static or tier-based routing
+
+[Anubis Router](https://anubisrouter.com) is an OpenAI-compatible gateway. Requests go to the company serving the model you pick: the lab that made it, or a partner that hosts it ([privacy](https://anubisrouter.com/privacy)).
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=anubisrouter
+ANUBIS_ROUTER_API_KEY=your-anubis-router-api-key
+ANUBIS_ROUTER_MODEL=deepseek/deepseek-v4.1-flash
+ANUBIS_ROUTER_ENDPOINT=https://api.anubisrouter.com/v1/chat/completions
+```
+
+Create a key in the [console](https://anubisrouter.com/console/keys) (docs: [anubisrouter.com/docs](https://anubisrouter.com/docs)). Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
+
+Model ids are `maker/model`. Anubis Router can also be selected per tier:
+
+```env
+TIER_SIMPLE=anubisrouter:z-ai/glm-5.3-flash
+TIER_MEDIUM=anubisrouter:deepseek/deepseek-v4.1-flash
+TIER_COMPLEX=anubisrouter:anthropic/claude-sonnet-5.5
+TIER_REASONING=anubisrouter:anthropic/claude-opus-5.5
+```
+
+`ANUBIS_ROUTER_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier. The model list is at [anubisrouter.com/models](https://anubisrouter.com/models), or `GET https://api.anubisrouter.com/v1/models` with a key.
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools through Lynkr's existing OpenAI conversion path
+- Sends `temperature` and `top_p` only when the client does, since some models refuse them
+- The gateway returns reasoning text in `reasoning`, not `reasoning_content`, so it isn't relayed as thinking blocks
+- Uses Bearer authentication and accepts a custom `ANUBIS_ROUTER_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+
+---
+
 ### 9. LM Studio (Local with GUI)
 
 **Best for:** Local models with graphical interface

@@ -212,6 +212,19 @@ async function getConfiguredProviders() {
     });
   }
 
+  // Check Anubis Router (OpenAI-compatible Chat Completions)
+  if (config.anubisrouter?.apiKey) {
+    providers.push({
+      name: "anubisrouter",
+      type: "anubisrouter",
+      baseUrl: config.anubisrouter.endpoint || "https://api.anubisrouter.com/v1/chat/completions",
+      enabled: true,
+      models: [
+        { id: config.anubisrouter.model || "deepseek/deepseek-v4.1-flash", name: "Configured Model" },
+      ]
+    });
+  }
+
   // Check OpenRouter
   if (config.openrouter?.apiKey) {
     providers.push({

@@ -2199,6 +2199,75 @@ async function invokeBF16(body) {
   return response;
 }
 
+async function invokeAnubisRouter(body) {
+  if (!config.anubisrouter?.apiKey) {
+    throw new Error("Anubis Router API key is not configured.");
+  }
+
+  const {
+    convertAnthropicToolsToOpenRouter,
+    convertAnthropicMessagesToOpenRouter
+  } = require("./openrouter-utils");
+
+  const endpoint = config.anubisrouter.endpoint || "https://api.anubisrouter.com/v1/chat/completions";
+  const headers = {
+    "Authorization": `Bearer ${config.anubisrouter.apiKey}`,
+    "Content-Type": "application/json",
+  };
+
+  const messages = convertAnthropicMessagesToOpenRouter(body.messages || []);
+  if (body.system) {
+    messages.unshift({ role: "system", content: body.system });
+  }
+
+  const anubisRouterBody = {
+    model: body._suggestionModeModel || body._tierModel || config.anubisrouter.model || "deepseek/deepseek-v4.1-flash",
+    messages,
+    max_tokens: body.max_tokens ?? 16384,
+    stream: body.stream ?? false,
+  };
+
+  // Sampling fields are forwarded only when the client sends them: the gateway
+  // passes them on as they are, and some of its models refuse them.
+  if (body.temperature !== undefined) anubisRouterBody.temperature = body.temperature;
+  if (body.top_p !== undefined) anubisRouterBody.top_p = body.top_p;
+
+  const toolsToSend = Array.isArray(body.tools) ? body.tools : [];
+
+  if (toolsToSend.length > 0) {
+    anubisRouterBody.tools = convertAnthropicToolsToOpenRouter(toolsToSend);
+    anubisRouterBody.parallel_tool_calls = false;
+    anubisRouterBody.tool_choice = forwardToolChoice(body);
+  }
+
+  logger.debug({
+    endpoint,
+    model: anubisRouterBody.model,
+    hasTools: !!anubisRouterBody.tools,
+    toolCount: anubisRouterBody.tools?.length || 0,
+    temperature: anubisRouterBody.temperature,
+    max_tokens: anubisRouterBody.max_tokens,
+  }, "=== ANUBIS ROUTER REQUEST ===");
+
+  // Chat completions are billable POSTs, so Anubis Router requests are never
+  // replayed automatically (same policy as invokeAtmoRouter). A 429 is thrown
+  // so invokeModel's caller can escalate to a different provider/tier.
+  const response = await performJsonRequest(endpoint, {
+    headers,
+    body: anubisRouterBody,
+    maxRetriesOverride: 0,
+    retryableStatusesOverride: [],
+  }, "Anubis Router");
+
+  if (!response.ok && response.status === 429) {
+    const err = new Error(`Anubis Router rate-limited: ${String(response.json?.error?.message || '').slice(0, 120)}`);
+    err.status = 429;
+    throw err;
+  }
+
+  return response;
+}
+
 async function invokeLlamaCpp(body, _incomingHeaders = {}) {
   if (!config.llamacpp?.endpoint) {
     throw new Error("llama.cpp endpoint is not configured.");
@@ -4233,6 +4302,7 @@ const PROVIDER_INVOKERS = {
   standardcompute: invokeStandardCompute,
   atlara: invokeAtlara,
   bf16: invokeBF16,
+  anubisrouter: invokeAnubisRouter,
   llamacpp: invokeLlamaCpp,
   lmstudio: invokeLMStudio,
   bedrock: invokeBedrock,
@@ -5175,6 +5245,7 @@ module.exports = {
   invokeStandardCompute,
   invokeAtlara,
   invokeBF16,
+  invokeAnubisRouter,
   invokeOrcaRouter,
   invokeCursor,
   PROVIDER_INVOKERS,
