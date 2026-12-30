@@ -212,6 +212,19 @@ async function getConfiguredProviders() {
     });
   }
 
+  // Check Nodecode (OpenAI-compatible Chat Completions)
+  if (config.nodecode?.apiKey) {
+    providers.push({
+      name: "nodecode",
+      type: "nodecode",
+      baseUrl: config.nodecode.endpoint || "https://api.nodecode.ai/v1/chat/completions",
+      enabled: true,
+      models: [
+        { id: config.nodecode.model || "nodecode-cyber-v1", name: "Configured Model" },
+      ]
+    });
+  }
+
   // Check OpenRouter
   if (config.openrouter?.apiKey) {
     providers.push({
