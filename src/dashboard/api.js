@@ -19,6 +19,7 @@ function providerMeta() {
     moonshot:          { type: 'cloud', configured: !!c.moonshot?.apiKey },
     fireworks:         { type: 'cloud', configured: !!c.fireworks?.apiKey },
     orcarouter:        { type: 'cloud', configured: !!c.orcarouter?.apiKey },
+    'aiapi-network':   { type: 'cloud', configured: !!c.aiapiNetwork?.apiKey },
     ollama:            { type: 'local', configured: !!c.ollama?.endpoint },
     llamacpp:          { type: 'local', configured: !!c.llamacpp?.endpoint },
     lmstudio:          { type: 'local', configured: !!c.lmstudio?.endpoint },

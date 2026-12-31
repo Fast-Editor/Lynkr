@@ -102,6 +102,7 @@ function _enabledProviders() {
   if (config.bf16?.apiKey) out.push('bf16');
   if (config.azureOpenAI?.endpoint && config.azureOpenAI?.apiKey) out.push('azure-openai');
   if (config.orcarouter?.apiKey) out.push('orcarouter');
+  if (config.aiapiNetwork?.apiKey) out.push('aiapi-network');
   if (config.ollama?.endpoint) out.push('ollama');
   if (config.llamacpp?.endpoint) out.push('llamacpp');
   if (config.lmstudio?.endpoint) out.push('lmstudio');
@@ -154,6 +155,7 @@ function getBestCloudProvider() {
   if (config.bf16?.apiKey) return 'bf16';
   if (config.azureOpenAI?.endpoint && config.azureOpenAI?.apiKey) return 'azure-openai';
   if (config.orcarouter?.apiKey) return 'orcarouter';
+  if (config.aiapiNetwork?.apiKey) return 'aiapi-network';
 
   return getFallbackProvider();
 }

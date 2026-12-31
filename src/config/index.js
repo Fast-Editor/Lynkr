@@ -62,7 +62,7 @@ function resolveConfigPath(targetPath) {
   return path.resolve(normalised);
 }
 
-const SUPPORTED_MODEL_PROVIDERS = new Set(["databricks", "azure-anthropic", "ollama", "openrouter", "edenai", "azure-openai", "openai", "atlas", "cheaperinference", "atmorouter", "runcrate", "openscale", "standardcompute", "atlara", "bf16", "llamacpp", "lmstudio", "bedrock", "zai", "vertex", "moonshot", "baidu", "fireworks", "orcarouter"]);
+const SUPPORTED_MODEL_PROVIDERS = new Set(["databricks", "azure-anthropic", "ollama", "openrouter", "edenai", "azure-openai", "openai", "atlas", "cheaperinference", "atmorouter", "runcrate", "openscale", "standardcompute", "atlara", "bf16", "llamacpp", "lmstudio", "bedrock", "zai", "vertex", "moonshot", "baidu", "fireworks", "orcarouter", "aiapi-network"]);
 const rawModelProvider = (process.env.MODEL_PROVIDER ?? "databricks").toLowerCase();
 
 // Validate MODEL_PROVIDER early with a clear error message
@@ -157,6 +157,13 @@ const atlaraEndpoint = process.env.ATLARA_ENDPOINT?.trim() || "https://api.atlar
 const bf16ApiKey = process.env.BF16_API_KEY?.trim() || null;
 const bf16Model = process.env.BF16_MODEL?.trim() || "bf16/auto";
 const bf16Endpoint = process.env.BF16_ENDPOINT?.trim() || "https://api.bf16.ai/v1/chat/completions";
+
+// AI API (aiapi.network) configuration (OpenAI-compatible Chat Completions).
+// The model list comes from GET /v1/models with a key.
+const aiapiNetworkApiKey = process.env.AIAPI_NETWORK_API_KEY?.trim() || null;
+const aiapiNetworkModel = process.env.AIAPI_NETWORK_MODEL?.trim() || "deepseek-v4.1-flash";
+const aiapiNetworkEmbeddingsModel = process.env.AIAPI_NETWORK_EMBEDDINGS_MODEL?.trim() || "text-embedding-3-small";
+const aiapiNetworkEndpoint = process.env.AIAPI_NETWORK_ENDPOINT?.trim() || "https://api.aiapi.network/v1/chat/completions";
 
 // llama.cpp configuration
 const llamacppEndpoint = process.env.LLAMACPP_ENDPOINT?.trim() || "http://localhost:8080";
@@ -432,6 +439,12 @@ if (modelProvider === "orcarouter" && !orcaRouterApiKey) {
   );
 }
 
+if (modelProvider === "aiapi-network" && !aiapiNetworkApiKey) {
+  throw new Error(
+    "Set AIAPI_NETWORK_API_KEY before starting the proxy.",
+  );
+}
+
 if (modelProvider === "ollama") {
   try {
     new URL(ollamaEndpoint);
@@ -480,7 +493,7 @@ const tiersConfigured = !!(
 if (fallbackEnabled && tiersConfigured) {
   const localProviders = ["ollama", "llamacpp", "lmstudio"];
   if (localProviders.includes(fallbackProvider)) {
-    throw new Error(`FALLBACK_PROVIDER cannot be '${fallbackProvider}' (local providers should not be fallbacks). Use cloud providers: databricks, azure-anthropic, azure-openai, openrouter, edenai, openai, atlas, cheaperinference, atmorouter, runcrate, openscale, standardcompute, atlara, bf16, bedrock, orcarouter`);
+    throw new Error(`FALLBACK_PROVIDER cannot be '${fallbackProvider}' (local providers should not be fallbacks). Use cloud providers: databricks, azure-anthropic, azure-openai, openrouter, edenai, openai, atlas, cheaperinference, atmorouter, runcrate, openscale, standardcompute, atlara, bf16, bedrock, orcarouter, aiapi-network`);
   }
   let fallbackMisconfigured = false;
   if (fallbackProvider === "databricks" && (!rawBaseUrl || !apiKey)) {
@@ -520,6 +533,9 @@ if (fallbackEnabled && tiersConfigured) {
     fallbackMisconfigured = true;
   }
   if (fallbackProvider === "orcarouter" && !orcaRouterApiKey) {
+    fallbackMisconfigured = true;
+  }
+  if (fallbackProvider === "aiapi-network" && !aiapiNetworkApiKey) {
     fallbackMisconfigured = true;
   }
   if (fallbackMisconfigured) {
@@ -807,6 +823,12 @@ var config = {
     apiKey: bf16ApiKey,
     model: bf16Model,
     endpoint: bf16Endpoint,
+  },
+  aiapiNetwork: {
+    apiKey: aiapiNetworkApiKey,
+    model: aiapiNetworkModel,
+    embeddingsModel: aiapiNetworkEmbeddingsModel,
+    endpoint: aiapiNetworkEndpoint,
   },
   llamacpp: {
     endpoint: llamacppEndpoint,
@@ -1370,6 +1392,10 @@ function reloadConfig() {
   config.bf16.apiKey = process.env.BF16_API_KEY?.trim() || null;
   config.bf16.model = process.env.BF16_MODEL?.trim() || "bf16/auto";
   config.bf16.endpoint = process.env.BF16_ENDPOINT?.trim() || "https://api.bf16.ai/v1/chat/completions";
+  config.aiapiNetwork.apiKey = process.env.AIAPI_NETWORK_API_KEY?.trim() || null;
+  config.aiapiNetwork.model = process.env.AIAPI_NETWORK_MODEL?.trim() || "deepseek-v4.1-flash";
+  config.aiapiNetwork.embeddingsModel = process.env.AIAPI_NETWORK_EMBEDDINGS_MODEL?.trim() || "text-embedding-3-small";
+  config.aiapiNetwork.endpoint = process.env.AIAPI_NETWORK_ENDPOINT?.trim() || "https://api.aiapi.network/v1/chat/completions";
   config.bedrock.apiKey = process.env.AWS_BEDROCK_API_KEY?.trim() || null;
   config.zai.apiKey = process.env.ZAI_API_KEY?.trim() || null;
   config.zai.model = process.env.ZAI_MODEL?.trim() || "GLM-4.7";

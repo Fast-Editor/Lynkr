@@ -32,7 +32,7 @@ test('PROVIDER_INVOKERS covers every supported provider except databricks', () =
   const SUPPORTED = [
     'azure-anthropic', 'ollama', 'openrouter', 'edenai', 'azure-openai',
     'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'llamacpp', 'lmstudio', 'bedrock', 'zai', 'vertex', 'moonshot',
-    'baidu', 'orcarouter',
+    'baidu', 'orcarouter', 'aiapi-network',
   ];
 
   const missing = SUPPORTED.filter((p) => typeof PROVIDER_INVOKERS[p] !== 'function');

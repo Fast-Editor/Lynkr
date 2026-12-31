@@ -1080,6 +1080,55 @@ TIER_REASONING=bf16:moonshotai/kimi-k3.1-pro-uncensored
 
 ---
 
+### 8i. AI API (aiapi.network) (OpenAI-Compatible)
+
+**Best for:** Models from several labs through one OpenAI-compatible key, with prepaid credit and an optional monthly limit on each key, through Lynkr's static or tier-based routing
+
+#### Configuration
+
+```env
+MODEL_PROVIDER=aiapi-network
+AIAPI_NETWORK_API_KEY=your-aiapi-network-key
+AIAPI_NETWORK_MODEL=deepseek-v4.1-flash
+AIAPI_NETWORK_ENDPOINT=https://api.aiapi.network/v1/chat/completions
+```
+
+Create a key at [aiapi.network/keys](https://aiapi.network/keys) (docs: [docs.aiapi.network](https://docs.aiapi.network)). The endpoint is OpenAI-compatible, so Lynkr converts Anthropic messages and tools to Chat Completions requests and transforms streamed OpenAI SSE events back to Anthropic events.
+
+AI API (aiapi.network) can also be selected per tier:
+
+```env
+TIER_SIMPLE=aiapi-network:glm-5.3-flash
+TIER_MEDIUM=aiapi-network:glm-5.3-flash
+TIER_COMPLEX=aiapi-network:deepseek-v4.1-flash
+TIER_REASONING=aiapi-network:deepseek-v4.1-flash
+```
+
+`AIAPI_NETWORK_MODEL` is the static-routing default. A model named in `TIER_*` takes precedence for that tier.
+
+#### Model list
+
+Lynkr's own `/v1/models` and `/v1/providers` show the text models your key can use, read from `GET https://api.aiapi.network/v1/models` and kept for 5 minutes. If the list cannot be read, they show the configured model only. The ids are also at [aiapi.network/models](https://aiapi.network/models).
+
+#### Embeddings
+
+With `MODEL_PROVIDER=aiapi-network`, or with `EMBEDDINGS_PROVIDER=aiapi-network`, `/v1/embeddings` uses the same key:
+
+```env
+AIAPI_NETWORK_EMBEDDINGS_MODEL=text-embedding-3-small
+```
+
+#### Behavior
+
+- Supports non-streaming and streaming Chat Completions
+- Supports Anthropic-format tools and images through Lynkr's existing OpenAI conversion path
+- Relays model reasoning as `reasoning_content`
+- Sends `temperature` and `top_p` only when the client sets them
+- Uses Bearer authentication and accepts a custom `AIAPI_NETWORK_ENDPOINT`
+- Does not automatically replay billable Chat Completions POST requests
+
+---
+
 ### 9. LM Studio (Local with GUI)
 
 **Best for:** Local models with graphical interface
