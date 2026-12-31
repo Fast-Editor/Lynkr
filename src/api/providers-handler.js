@@ -367,6 +367,18 @@ async function getConfiguredProviders() {
     }
   }
 
+  // Check AI API (aiapi.network) (OpenAI-compatible Chat Completions, live model list)
+  if (config.aiapiNetwork?.apiKey) {
+    const { listTextModels } = require("../clients/aiapi-network");
+    providers.push({
+      name: "aiapi-network",
+      type: "aiapi-network",
+      baseUrl: config.aiapiNetwork.endpoint,
+      enabled: true,
+      models: await listTextModels(),
+    });
+  }
+
   // Check Vertex AI (Google Cloud)
   if (config.vertex?.projectId) {
     const region = config.vertex.region || "us-east5";

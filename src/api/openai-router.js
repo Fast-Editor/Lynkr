@@ -23,6 +23,7 @@ const {
   convertOpenAIToAnthropic,
   convertAnthropicToOpenAI
 } = require("../clients/openai-format");
+const { apiUrl: aiapiNetworkUrl, listTextModels: listAiapiNetworkModels } = require("../clients/aiapi-network");
 const { IDE_SAFE_TOOLS } = require("../clients/standard-tools");
 const clientProfiles = require("../routing/client-profiles");
 
@@ -1210,6 +1211,16 @@ async function getConfiguredProviders() {
     }
   }
 
+  // AI API (aiapi.network): live list of the text models the key can use
+  if (config.aiapiNetwork?.apiKey) {
+    const models = await listAiapiNetworkModels();
+    providers.push({
+      name: "aiapi-network",
+      type: "aiapi-network",
+      models: models.map(m => m.id)
+    });
+  }
+
   if (config.vertex?.projectId) {
     providers.push({
       name: "vertex",
@@ -1272,6 +1283,9 @@ router.get("/models", async (req, res) => {
           embeddingModelId = embeddingConfig.model;
           break;
         case "edenai":
+          embeddingModelId = embeddingConfig.model;
+          break;
+        case "aiapi-network":
           embeddingModelId = embeddingConfig.model;
           break;
         case "openai":
@@ -1379,6 +1393,18 @@ function determineEmbeddingProvider(requestedModel = null) {
           endpoint: "https://api.edenai.run/v3/embeddings"
         };
 
+      case "aiapi-network":
+        if (!config.aiapiNetwork?.apiKey) {
+          logger.warn("EMBEDDINGS_PROVIDER=aiapi-network but AIAPI_NETWORK_API_KEY not set");
+          return null;
+        }
+        return {
+          provider: "aiapi-network",
+          model: requestedModel || config.aiapiNetwork.embeddingsModel,
+          apiKey: config.aiapiNetwork.apiKey,
+          endpoint: aiapiNetworkUrl("/embeddings")
+        };
+
       case "openai":
         if (!config.openai?.apiKey) {
           logger.warn("EMBEDDINGS_PROVIDER=openai but OPENAI_API_KEY not set");
@@ -1411,6 +1437,15 @@ function determineEmbeddingProvider(requestedModel = null) {
       model: requestedModel || config.edenai.embeddingsModel,
       apiKey: config.edenai.apiKey,
       endpoint: "https://api.edenai.run/v3/embeddings"
+    };
+  }
+
+  if (chatProvider === "aiapi-network" && config.aiapiNetwork?.apiKey) {
+    return {
+      provider: "aiapi-network",
+      model: requestedModel || config.aiapiNetwork.embeddingsModel,
+      apiKey: config.aiapiNetwork.apiKey,
+      endpoint: aiapiNetworkUrl("/embeddings")
     };
   }
 
@@ -1733,6 +1768,11 @@ router.post("/embeddings", async (req, res) => {
 
         case "edenai":
           // Eden AI embeddings are OpenAI-compatible (Bearer + {model,input}).
+          embeddingResponse = await generateOpenAIEmbeddings(inputs, embeddingConfig);
+          break;
+
+        case "aiapi-network":
+          // OpenAI-compatible embeddings (Bearer + {model,input}).
           embeddingResponse = await generateOpenAIEmbeddings(inputs, embeddingConfig);
           break;
 

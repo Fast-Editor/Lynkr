@@ -382,6 +382,8 @@ class ModelTierSelector {
         return config.fireworks?.model || null;
       case 'orcarouter':
         return config.orcarouter?.model || null;
+      case 'aiapi-network':
+        return config.aiapiNetwork?.model || null;
       case 'codex':
         return config.codex?.model || null;
       case 'cursor':

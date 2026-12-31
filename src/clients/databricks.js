@@ -2199,6 +2199,75 @@ async function invokeBF16(body) {
   return response;
 }
 
+async function invokeAIAPINetwork(body) {
+  if (!config.aiapiNetwork?.apiKey) {
+    throw new Error("AI API (aiapi.network) key is not configured.");
+  }
+
+  const {
+    convertAnthropicToolsToOpenRouter,
+    convertAnthropicMessagesToOpenRouter
+  } = require("./openrouter-utils");
+
+  const endpoint = config.aiapiNetwork.endpoint;
+  const headers = {
+    "Authorization": `Bearer ${config.aiapiNetwork.apiKey}`,
+    "Content-Type": "application/json",
+    "X-Title": "Lynkr",
+  };
+
+  const messages = convertAnthropicMessagesToOpenRouter(body.messages || []);
+  if (body.system) {
+    messages.unshift({ role: "system", content: body.system });
+  }
+
+  // temperature and top_p are sent only when the client set them, because some
+  // reasoning models refuse them.
+  const aiapiNetworkBody = {
+    model: body._suggestionModeModel || body._tierModel || config.aiapiNetwork.model,
+    messages,
+    temperature: body.temperature,
+    max_tokens: body.max_tokens ?? 16384,
+    top_p: body.top_p,
+    stream: body.stream ?? false,
+  };
+
+  const toolsToSend = Array.isArray(body.tools) ? body.tools : [];
+
+  if (toolsToSend.length > 0) {
+    aiapiNetworkBody.tools = convertAnthropicToolsToOpenRouter(toolsToSend);
+    aiapiNetworkBody.parallel_tool_calls = false;
+    aiapiNetworkBody.tool_choice = forwardToolChoice(body);
+  }
+
+  logger.debug({
+    endpoint,
+    model: aiapiNetworkBody.model,
+    hasTools: !!aiapiNetworkBody.tools,
+    toolCount: aiapiNetworkBody.tools?.length || 0,
+    temperature: aiapiNetworkBody.temperature,
+    max_tokens: aiapiNetworkBody.max_tokens,
+  }, "=== AI API (AIAPI.NETWORK) REQUEST ===");
+
+  // Chat completions are billable POSTs, so these requests are never replayed
+  // automatically (same policy as invokeAtmoRouter). A 429 is thrown so
+  // invokeModel's caller can escalate to a different provider/tier.
+  const response = await performJsonRequest(endpoint, {
+    headers,
+    body: aiapiNetworkBody,
+    maxRetriesOverride: 0,
+    retryableStatusesOverride: [],
+  }, "AI API (aiapi.network)");
+
+  if (!response.ok && response.status === 429) {
+    const err = new Error(`AI API (aiapi.network) rate-limited: ${String(response.json?.error?.message || '').slice(0, 120)}`);
+    err.status = 429;
+    throw err;
+  }
+
+  return response;
+}
+
 async function invokeLlamaCpp(body, _incomingHeaders = {}) {
   if (!config.llamacpp?.endpoint) {
     throw new Error("llama.cpp endpoint is not configured.");
@@ -4244,6 +4313,7 @@ const PROVIDER_INVOKERS = {
   baidu: invokeBaidu,
   fireworks: invokeFireworks,
   orcarouter: invokeOrcaRouter,
+  "aiapi-network": invokeAIAPINetwork,
 };
 
 async function invokeProvider(provider, body, incomingHeaders) {
@@ -5176,6 +5246,7 @@ module.exports = {
   invokeAtlara,
   invokeBF16,
   invokeOrcaRouter,
+  invokeAIAPINetwork,
   invokeCursor,
   PROVIDER_INVOKERS,
   stripLynkrBadges,

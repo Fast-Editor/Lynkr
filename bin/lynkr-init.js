@@ -279,12 +279,23 @@ const PROVIDERS = {
     ],
     defaultModel: 'orcarouter/auto',
   },
+  'aiapi-network': {
+    label: 'AI API (aiapi.network) (OpenAI-compatible)',
+    local: false,
+    creds: [
+      { key: 'AIAPI_NETWORK_API_KEY', label: 'AI API (aiapi.network) key (https://aiapi.network/keys)', secret: true },
+    ],
+    extras: [
+      { key: 'AIAPI_NETWORK_ENDPOINT', label: 'Chat Completions endpoint', default: 'https://api.aiapi.network/v1/chat/completions' },
+    ],
+    defaultModel: 'deepseek-v4.1-flash',
+  },
 };
 
 const PROVIDER_ORDER = [
   'ollama', 'llamacpp', 'lmstudio',
   'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'openrouter', 'edenai',
-  'databricks', 'bedrock', 'vertex', 'zai', 'moonshot', 'baidu', 'fireworks', 'orcarouter',
+  'databricks', 'bedrock', 'vertex', 'zai', 'moonshot', 'baidu', 'fireworks', 'orcarouter', 'aiapi-network',
 ];
 const TIERS = ['SIMPLE', 'MEDIUM', 'COMPLEX', 'REASONING'];
 

@@ -63,6 +63,7 @@ const DEFAULT_OPENAI_SSE_PROVIDERS = [
   // orcarouter (api.orcarouter.ai/v1/chat/completions) is OpenAI-compatible
   // SSE — E2E-verified live 2026-09-12 through invokeOrcaRouter.
   "orcarouter",
+  "aiapi-network",
 ];
 
 // llama.cpp specific: reasoning-capable local builds (live-confirmed on this
