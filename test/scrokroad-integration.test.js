@@ -64,12 +64,12 @@ describe("Scrokroad integration", () => {
   });
 
   it("honors custom model and endpoint", () => {
-    process.env.SCROKROAD_MODEL = "glm-5.3-uncensored";
+    process.env.SCROKROAD_MODEL = "glm-5.4-uncensored";
     process.env.SCROKROAD_ENDPOINT = "https://ci.example/v1/chat/completions";
     clearModules();
 
     const config = require("../src/config");
-    assert.equal(config.scrokroad.model, "glm-5.3-uncensored");
+    assert.equal(config.scrokroad.model, "glm-5.4-uncensored");
     assert.equal(config.scrokroad.endpoint, "https://ci.example/v1/chat/completions");
   });
 
@@ -219,9 +219,9 @@ describe("Scrokroad integration", () => {
 
     const { ModelTierSelector } = require("../src/routing/model-tiers");
     const selector = new ModelTierSelector();
-    assert.deepEqual(selector._parseTierConfig("scrokroad:glm-5.3-uncensored"), {
+    assert.deepEqual(selector._parseTierConfig("scrokroad:glm-5.4-uncensored"), {
       provider: "scrokroad",
-      model: "glm-5.3-uncensored",
+      model: "glm-5.4-uncensored",
     });
 
     const init = require("../bin/lynkr-init.js");

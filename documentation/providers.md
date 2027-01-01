@@ -1100,7 +1100,7 @@ Each model id is one exact variant. Scrokroad can also be selected per tier:
 ```env
 TIER_SIMPLE=scrokroad:qwen4-35b-uncensored
 TIER_MEDIUM=scrokroad:deepseek-v4.1-flash-uncensored
-TIER_COMPLEX=scrokroad:glm-5.3-uncensored
+TIER_COMPLEX=scrokroad:glm-5.4-uncensored
 TIER_REASONING=scrokroad:kimi-k3.1-pro-uncensored
 ```
 
