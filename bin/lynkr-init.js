@@ -180,6 +180,17 @@ const PROVIDERS = {
     ],
     defaultModel: 'bf16/auto',
   },
+  scrokroad: {
+    label: 'Scrokroad (OpenAI-compatible)',
+    local: false,
+    creds: [
+      { key: 'SCROKROAD_API_KEY', label: 'Scrokroad API key', secret: true },
+    ],
+    extras: [
+      { key: 'SCROKROAD_ENDPOINT', label: 'Chat Completions endpoint', default: 'https://api.scrokroad.com/v1/chat/completions' },
+    ],
+    defaultModel: 'deepseek-v4.1-flash-uncensored',
+  },
   openrouter: {
     label: 'OpenRouter (100+ models, one key)',
     local: false,
@@ -283,7 +294,7 @@ const PROVIDERS = {
 
 const PROVIDER_ORDER = [
   'ollama', 'llamacpp', 'lmstudio',
-  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'openrouter', 'edenai',
+  'azure-anthropic', 'azure-openai', 'openai', 'atlas', 'cheaperinference', 'atmorouter', 'runcrate', 'openscale', 'standardcompute', 'atlara', 'bf16', 'scrokroad', 'openrouter', 'edenai',
   'databricks', 'bedrock', 'vertex', 'zai', 'moonshot', 'baidu', 'fireworks', 'orcarouter',
 ];
 const TIERS = ['SIMPLE', 'MEDIUM', 'COMPLEX', 'REASONING'];

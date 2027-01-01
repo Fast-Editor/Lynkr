@@ -212,6 +212,19 @@ async function getConfiguredProviders() {
     });
   }
 
+  // Check Scrokroad (OpenAI-compatible Chat Completions)
+  if (config.scrokroad?.apiKey) {
+    providers.push({
+      name: "scrokroad",
+      type: "scrokroad",
+      baseUrl: config.scrokroad.endpoint || "https://api.scrokroad.com/v1/chat/completions",
+      enabled: true,
+      models: [
+        { id: config.scrokroad.model || "deepseek-v4.1-flash-uncensored", name: "Configured Model" },
+      ]
+    });
+  }
+
   // Check OpenRouter
   if (config.openrouter?.apiKey) {
     providers.push({

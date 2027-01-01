@@ -106,6 +106,7 @@ function _enabledProviders() {
   if (config.llamacpp?.endpoint) out.push('llamacpp');
   if (config.lmstudio?.endpoint) out.push('lmstudio');
   if (config.cursor?.enabled === true) out.push('cursor');
+  if (config.scrokroad?.apiKey) out.push('scrokroad');
   return out;
 }
 
@@ -154,6 +155,7 @@ function getBestCloudProvider() {
   if (config.bf16?.apiKey) return 'bf16';
   if (config.azureOpenAI?.endpoint && config.azureOpenAI?.apiKey) return 'azure-openai';
   if (config.orcarouter?.apiKey) return 'orcarouter';
+  if (config.scrokroad?.apiKey) return 'scrokroad';
 
   return getFallbackProvider();
 }
